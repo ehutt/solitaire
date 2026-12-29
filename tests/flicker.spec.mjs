@@ -122,6 +122,10 @@ test("card artwork is decoded with the card, and only the visible side is painte
 });
 
 test("the launch screen stays up until the table is finished", async ({ page }) => {
+  // Keep artwork out of the browser's cache while the saved game is set up, or
+  // the reload below may never ask for it. WebKit can reuse a decoded image.
+  const ART = "**/crehore-1820/cards/*.webp";
+  await page.route(ART, (route) => route.abort());
   await open(page, "crehore");
   await page.evaluate(() => { draw(); stopTimer(); elapsed = 0; saveGame() });
   await page.addInitScript(() => {
@@ -139,7 +143,8 @@ test("the launch screen stays up until the table is finished", async ({ page }) 
   });
   // Artwork that arrives late must hold the launch screen, not be revealed by it.
   let released = false;
-  await page.route("**/crehore-1820/cards/*.webp", async (route) => {
+  await page.unroute(ART);
+  await page.route(ART, async (route) => {
     await new Promise((done) => setTimeout(done, 900));
     released = true;
     await route.continue();
