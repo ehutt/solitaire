@@ -58,6 +58,7 @@ function defaultSettings() {
     winnablePercent: 100,
     autoComplete: true,
     sound: true,
+    soundVolume: 50,
     haptics: true,
     cardStyle: "crehore",
   };
@@ -252,9 +253,23 @@ test("legacy settings migrate to a complete versioned value", () => {
     winnablePercent: 0,
     autoComplete: true,
     sound: true,
+    soundVolume: 50,
     haptics: true,
     cardStyle: "crehore",
   });
+});
+
+test("shuffle volume defaults to half and rejects out-of-range values", () => {
+  const load = (value) =>
+    Persistence.loadSettings(
+      memoryStorage({ [Persistence.KEYS.settings]: JSON.stringify(value) }),
+      silentLogger
+    ).soundVolume;
+
+  assert.equal(load({ sound: false }), 50);
+  assert.equal(load({ soundVolume: 0 }), 0);
+  assert.equal(load({ soundVolume: 80 }), 80);
+  assert.equal(load({ soundVolume: 400 }), 50);
 });
 
 test("settings and stats writes include the current schema version", () => {
@@ -293,5 +308,46 @@ test("legacy saved games receive safe defaults without losing their deal", () =>
     undos: 0,
     hintUsed: false,
     gameVariant: null,
+    undoStack: [],
   });
+});
+
+test("undo history round-trips with the saved game", () => {
+  const storage = memoryStorage();
+  const game = validSavedGame();
+  game.undoStack = [structuredClone(game.s)];
+
+  assert.equal(Persistence.saveGame(storage, game), true);
+  assert.deepEqual(Persistence.loadGame(storage).undoStack, game.undoStack);
+});
+
+test("damaged undo history is dropped without losing the game", () => {
+  const damaged = structuredClone(validSavedGame().s);
+  damaged.stock.pop();
+
+  for (const undoStack of ["nope", [null], [validSavedGame().s, damaged]]) {
+    const game = { ...validSavedGame(), undoStack };
+    const storage = memoryStorage({ [Persistence.KEYS.game]: JSON.stringify(game) });
+    const loaded = Persistence.loadGame(storage, silentLogger);
+    assert.deepEqual(loaded.s, game.s);
+    assert.deepEqual(loaded.undoStack, []);
+  }
+});
+
+test("a full storage quota sacrifices undo history before the game", () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem(key, value) {
+      if (value.length > 5000) throw new Error("quota exceeded");
+      values.set(key, value);
+    },
+  };
+  const game = validSavedGame();
+  game.undoStack = Array.from({ length: 50 }, () => structuredClone(game.s));
+
+  assert.equal(Persistence.saveGame(storage, game, silentLogger), true);
+  const loaded = Persistence.loadGame(storage, silentLogger);
+  assert.deepEqual(loaded.s, game.s);
+  assert.deepEqual(loaded.undoStack, []);
 });

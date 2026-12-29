@@ -28,7 +28,9 @@ for a native iOS build.
   Windows original), painted on canvas, followed by a stats card
 - **Deal animation, 3D card flips, restart-same-deal**, and full persistence —
   close the tab mid-game and it resumes exactly where you left off
-- **Recorded card-shuffle sound** on fresh deals, with a persistent mute setting
+- **Recorded card-shuffle sound** on fresh deals, with a volume slider (a
+  share of the device volume) and mute; plays over music and podcasts, and
+  follows the iPhone's silent mode
 - Respects `prefers-reduced-motion`
 
 ## Design
@@ -66,6 +68,7 @@ vendor/         # pinned GPLv2 Solvitaire source used only by offline tooling
   - Rendering: absolutely-positioned card divs moved with `transform`
     (layout is a pure function of state + board size)
   - Undo: full-state snapshots (id arrays + face flags), capped at 400
+    and saved with the game so undo survives a relaunch
   - Persistence: `localStorage` (`patience.v1.game` / `.stats` / `.settings` —
     key names kept stable across the rename so no one loses a streak)
   - Streak math: local day numbers, freezes consumed at win-reconciliation
