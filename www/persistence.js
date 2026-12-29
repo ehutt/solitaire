@@ -259,12 +259,8 @@
     };
   }
 
-  function isValidSavedGame(game) {
-    if (!game || typeof game !== "object" || Array.isArray(game)) return false;
-    if (game.schemaVersion !== undefined && game.schemaVersion !== SCHEMA_VERSION) return false;
-    if (!isDeal(game.deal) || !game.s || typeof game.s !== "object") return false;
-
-    const state = game.s;
+  function isBoardState(state) {
+    if (!isRecord(state)) return false;
     if (!isPile(state.stock) || !isPile(state.waste)) return false;
     if (!Array.isArray(state.f) || state.f.length !== 4 || !state.f.every(isPile)) return false;
     if (!Array.isArray(state.t) || state.t.length !== 7 || !state.t.every(isPile)) return false;
@@ -288,7 +284,13 @@
         return false;
       }
     }
+    return true;
+  }
 
+  function isValidSavedGame(game) {
+    if (!isRecord(game)) return false;
+    if (game.schemaVersion !== undefined && game.schemaVersion !== SCHEMA_VERSION) return false;
+    if (!isDeal(game.deal) || !isBoardState(game.s)) return false;
     if (game.elapsed !== undefined && !isNonNegativeInteger(game.elapsed)) return false;
     if (game.undos !== undefined && !isNonNegativeInteger(game.undos)) return false;
     if (game.started !== undefined && typeof game.started !== "boolean") return false;
@@ -299,6 +301,15 @@
       game.gameVariant === "draw1" ||
       game.gameVariant === "draw3"
     );
+  }
+
+  // Undo history is a convenience on top of the game. Damaged history is
+  // dropped on its own; it must never cost the player the deal in progress.
+  function normalizeUndoStack(value, logger) {
+    if (value === undefined) return [];
+    if (Array.isArray(value) && value.every(isBoardState)) return value;
+    report(logger, "warn", "Ignoring invalid undo history in the saved game");
+    return [];
   }
 
   function loadGame(storage, logger = console) {
@@ -312,6 +323,7 @@
       undos: game.undos ?? 0,
       hintUsed: game.hintUsed ?? false,
       gameVariant: game.gameVariant ?? null,
+      undoStack: normalizeUndoStack(game.undoStack, logger),
     };
   }
 
@@ -337,7 +349,10 @@
 
   function saveGame(storage, game, logger = console) {
     const versioned = { ...game, schemaVersion: SCHEMA_VERSION };
-    return saveJSON(storage, KEYS.game, versioned, logger, isValidSavedGame);
+    if (saveJSON(storage, KEYS.game, versioned, logger, isValidSavedGame)) return true;
+    if (!versioned.undoStack?.length) return false;
+    // History is most of the payload. If storage is full, keep the game itself.
+    return saveJSON(storage, KEYS.game, { ...versioned, undoStack: [] }, logger, isValidSavedGame);
   }
 
   return Object.freeze({
