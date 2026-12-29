@@ -141,12 +141,16 @@ function applyAction(input, action, drawCount, validate = true) {
     }
     cards = pile.splice(start);
     revealTableauTop(state, source);
+  } else if (kind === "f") {
+    const suit = action[1];
+    if (validate && !(state.f[suit] > 0)) throw new Error(`Cannot move from empty foundation ${suit}`);
+    state.f[suit]--;
+    cards = [suit * FOUNDATION_SIZE + state.f[suit]];
   } else {
     throw new Error(`Unknown certificate action: ${JSON.stringify(action)}`);
   }
 
-  const destinationKind = kind === "w" ? action[1] : action[3];
-  const destination = kind === "w" ? action[2] : action[4];
+  const [destinationKind, destination] = action.slice(kind === "t" ? 3 : kind === "f" ? 2 : 1);
   const card = cards[0];
   if (destinationKind === "f") {
     if (
@@ -183,6 +187,7 @@ function isSafeFoundationMove(state, card) {
 
 function actionScore(state, action) {
   if (action[0] === "d") return 10;
+  if (action[0] === "f") return 0;
   const fromTableau = action[0] === "t";
   const destinationKind = fromTableau ? action[3] : action[1];
   const card = fromTableau ? state.t[action[1]][action[2]] : state.waste[state.waste.length - 1];
@@ -197,7 +202,9 @@ function actionScore(state, action) {
   return score;
 }
 
-function legalActions(state) {
+// `foundationPulls` adds foundation-to-tableau moves. They are legal in the app,
+// but the shipped deal certificates are solved without them.
+function legalActions(state, foundationPulls = false) {
   const actions = [];
   const waste = state.waste[state.waste.length - 1];
 
@@ -227,6 +234,16 @@ function legalActions(state) {
           continue;
         }
         actions.push(["t", source, start, "t", destination]);
+      }
+    }
+  }
+
+  if (foundationPulls) {
+    for (let suit = 0; suit < SUIT_COUNT; suit++) {
+      if (state.f[suit] < 2) continue;
+      const card = suit * FOUNDATION_SIZE + state.f[suit] - 1;
+      for (let destination = 0; destination < 7; destination++) {
+        if (canTableau(state, card, destination)) actions.push(["f", suit, "t", destination]);
       }
     }
   }
@@ -272,7 +289,7 @@ function solve(order, drawCount, options = {}) {
     if (seen.has(key)) return false;
     seen.add(key);
 
-    for (const action of legalActions(state)) {
+    for (const action of legalActions(state, options.foundationPulls)) {
       const next = applyAction(state, action, drawCount, false);
       path.push(action);
       if (visit(next, depth + 1)) return true;

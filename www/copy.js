@@ -65,7 +65,6 @@
     drawThree: "Draw Three",
     drawFromStock: "Draw from the stock",
     recycleStock: "Tap the empty slot to recycle ↻",
-    tryThisFirst: "Try this first. It opens another move.",
     noUsefulMoves: "No useful moves left",
     noMoves: "No moves left",
     goBackAndUndo: "Go back and undo",
@@ -143,6 +142,10 @@
     return onlyShuffles ? text.noUsefulMoves : text.noMoves;
   }
 
+  function hintPosition(position, total) {
+    return `Move ${position} of ${total}`;
+  }
+
   function winTitle(result) {
     if (result.dailyMilestone) return `${result.dailyMilestone}th win of the day!`;
     if (result.firstWinToday) return "First win of the day!";
@@ -180,6 +183,7 @@
     dealMixText,
     shuffleVolumeText,
     stuckTitle,
+    hintPosition,
     winTitle,
     cardStyleToast,
     winCount,

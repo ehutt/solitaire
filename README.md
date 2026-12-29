@@ -22,7 +22,8 @@ for a native iOS build.
 - **Move counter & timer**, personal bests (fastest win, fewest moves), win rate
 - **Undo with a gentle cost** — your first undo each game is free; after that,
   each undo counts as a move (the move count never goes down)
-- **Hints** (`h`), space bar to draw, ⌘Z to undo
+- **Hints** (`h`): best move first, tap again to see the next one
+- **Keyboard play**: space bar to draw, ⌘Z to undo
 - **Auto-finish** — automatically clears the forced endgame when enabled
 - **Win celebration** — the classic trailing card cascade (an homage to the
   Windows original), painted on canvas, followed by a stats card
@@ -68,6 +69,7 @@ vendor/         # pinned GPLv2 Solvitaire source used only by offline tooling
   - Rendering: absolutely-positioned card divs moved with `transform`
     (layout is a pure function of state + board size)
   - Undo: full-state snapshots (id arrays + face flags), capped at 400
+    and saved with the game so undo survives a relaunch
   - Persistence: `localStorage` (`patience.v1.game` / `.stats` / `.settings` —
     key names kept stable across the rename so no one loses a streak)
   - Streak math: local day numbers, freezes consumed at win-reconciliation

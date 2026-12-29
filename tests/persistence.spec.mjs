@@ -20,6 +20,37 @@ test("a saved deal resumes with the same cards and counters", async ({ page }) =
   expect(after.elapsed).toBeGreaterThanOrEqual(before.elapsed);
 });
 
+test("the losing-hand dialog can still go back and undo after a relaunch", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("patience.v1.settings", JSON.stringify({ draw3: false, autoComplete: false }));
+  });
+  await page.goto("/index.html");
+  const states = await page.evaluate(() => {
+    const history = [serialize()];
+    draw();
+    history.push(serialize());
+    draw();
+    return history;
+  });
+
+  await page.reload();
+  await page.evaluate(() => showStuck());
+  await page.locator("#btnAdmire").click();
+
+  const undoButton = page.locator("#btnUndo");
+  await expect(undoButton).toBeEnabled();
+  await undoButton.click();
+  const cardsOnly = ({ moves: _moves, ...state }) => state;
+  expect(cardsOnly(await page.evaluate(() => serialize()))).toEqual(cardsOnly(states[1]));
+
+  // The shortened history is saved too, so a second relaunch picks up from here.
+  await page.reload();
+  await undoButton.click();
+  expect(cardsOnly(await page.evaluate(() => serialize()))).toEqual(cardsOnly(states[0]));
+  await expect(undoButton).toBeDisabled();
+  expect(await page.evaluate(() => undos)).toBe(2);
+});
+
 test("invalid stored records retain an exact recovery copy", async ({ page }) => {
   const invalidStats = '{"wins":"27","streak":4,"longest":8}';
   const invalidGame = '{"deal":[0,1,2]';
