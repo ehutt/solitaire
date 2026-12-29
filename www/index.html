@@ -3011,7 +3011,7 @@ function updateButtons(){
 /* ================= persistence ================= */
 function saveGame(){
   if(won){ localStorage.removeItem(KEY_GAME); return }
-  SolitairePersistence.saveGame(localStorage, { s: serialize(), elapsed, started, undos, hintUsed, gameVariant, deal: initialDeal });
+  SolitairePersistence.saveGame(localStorage, { s: serialize(), elapsed, started, undos, hintUsed, gameVariant, deal: initialDeal, undoStack });
 }
 function tryResume(){
   const g = SolitairePersistence.loadGame(localStorage);
@@ -3022,6 +3022,7 @@ function tryResume(){
     P = { stock:[], waste:[], f:[[],[],[],[]], t:[[],[],[],[],[],[],[]] };
     buildDOM();
     restore(g.s);
+    undoStack = g.undoStack || [];
     elapsed = g.elapsed||0; started = !!g.started; undos = g.undos||0;
     hintUsed = !!g.hintUsed;
     gameVariant = g.gameVariant || (started ? (settings.draw3 ? "draw3" : "draw1") : null);
