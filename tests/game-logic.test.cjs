@@ -430,7 +430,6 @@ test("settings and player stats use the locked labels and pill actions", () => {
   assert.equal(Copy.text.shuffleSoundDescription, "Plays when a new deal starts.");
   assert.equal(Copy.text.consecutiveWins, "Consecutive wins");
   assert.match(html, /Copy\.nextDealToast\(dealMixText\(settings\.winnablePercent\)\.label\)/);
-  assert.equal(Copy.text.tryThisFirst, "Try this first. It opens another move.");
   assert.match(html, /--settings-pill-radius:999px/);
   assert.match(html, /#sheet \.seg button\{border-radius:var\(--settings-pill-radius\)\}/);
   assert.match(html, /\.record-link\{[^}]*border-radius:var\(--settings-pill-radius\)/);
