@@ -556,6 +556,7 @@ test("shuffle volume defaults to half, previews on release, and persists", async
   await expect(slider).toHaveValue("50");
   await expect(page.locator("#soundVolumeSummary")).toHaveText("50% of your device volume");
 
+  await expect(page.locator("#btnSheetClose")).toBeFocused();
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#soundVolumeSummary")).toHaveText("55% of your device volume");

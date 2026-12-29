@@ -7,7 +7,7 @@ const SolitaireRules = require("../www/game-rules.js");
 
 const html = fs.readFileSync(path.join(__dirname, "..", "www", "index.html"), "utf8");
 const deckBuilder = fs.readFileSync(path.join(__dirname, "..", "assets", "build-crehore-deck.py"), "utf8");
-const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+const script = html.match(/<script>(\s*"use strict";[\s\S]*?)<\/script>/)?.[1];
 
 function functionSource(name) {
   const start = script.indexOf(`function ${name}(`);

@@ -13,6 +13,11 @@
 <meta name="apple-mobile-web-app-title" content="Solitaire">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<!-- Fetched before the first paint so the table never opens in fallback type
+     and then swaps. -->
+<link rel="preload" href="assets/fonts/imfell-english.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/limelight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/marcellus.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* Bundled display faces (SIL OFL — see assets/fonts/LICENSES.txt).
      IM Fell English carries the Vintage table. Classic uses Limelight for the
@@ -22,17 +27,17 @@
   @font-face{
     font-family:"IM Fell English";
     src:url("assets/fonts/imfell-english.woff2") format("woff2");
-    font-display:swap;
+    font-display:block;
   }
   @font-face{
     font-family:"Limelight";
     src:url("assets/fonts/limelight.woff2") format("woff2");
-    font-display:swap;
+    font-display:block;
   }
   @font-face{
     font-family:"Marcellus";
     src:url("assets/fonts/marcellus.woff2") format("woff2");
-    font-display:swap;
+    font-display:block;
   }
   /* ============================================================
      Better Solitaire — an ad-free game of classic solitaire
@@ -125,6 +130,7 @@
     --rule:rgba(255,255,255,.07);        /* hairlines between rows */
     --vintage-divider-display:none;
     --vintage-divider-ink:currentColor;
+    --card-art-display:block;            /* Classic draws its faces in type */
     /* Surfaces. A theme swaps the whole paint — gradient, grain and all — by
        restating these, so no component ever names a colour. */
     --surface-sheet:linear-gradient(180deg,#123b2e,#0c2a20);
@@ -230,6 +236,7 @@
        the control buttons share that brightness, nothing else does. */
     --chip-ink:#f0e8d2;
     --control-ink:#f0e8d2;
+    --card-art-display:none;
     /* Limelight is reserved for the marquee. New York gives the card index a
        traditional serif without sacrificing the open counters and sturdy
        figures a narrow tableau reveal needs. ui-serif keeps the role intact
@@ -342,6 +349,15 @@
     transition:transform .35s cubic-bezier(.4,.1,.3,1);
   }
   .card.down .in{transform:rotateY(180deg)}
+  /* Only the side facing the player is painted. Every painted face costs WebKit
+     its own compositing surface, and a table of 52 cards holding both is enough
+     for iOS to throw surfaces away and visibly redraw them. The side turning
+     away stays until the flip has finished. */
+  .card.down .front,.card:not(.down) .back{
+    visibility:hidden;transition:visibility 0s .35s;
+  }
+  /* Used by withoutMotion(): positions and flips land in a single frame. */
+  #board.snap .card,#board.snap .card *{transition:none !important}
   .face{
     position:absolute;inset:0;border-radius:calc(var(--cw)*0.085);
     overflow:hidden;
@@ -349,12 +365,20 @@
     box-shadow:0 1px 2px rgba(0,0,0,.35), 0 3px 8px rgba(0,0,0,.22);
   }
   .front{
-    background:var(--paper) var(--front-image) center/100% 100% no-repeat;
+    background:var(--paper);
     border:0;
   }
   .back{
     transform:rotateY(180deg);
-    background:var(--paper) url("assets/cards/crehore-1820/cards/back.webp") center/100% 100% no-repeat;
+    background:var(--paper);
+  }
+  /* Vintage artwork is an <img decoding="sync">, never a CSS background. WebKit
+     may decode a background this size after painting the card without it, and it
+     drops decoded images under memory pressure or in the background, so each
+     return to the app could flash blank paper before the artwork came back. */
+  .card-art{
+    display:var(--card-art-display);position:absolute;inset:0;
+    width:100%;height:100%;pointer-events:none;
   }
   /* Card-face composition. These sizes are ratios of the card's own em box, not
      theme choices, so they live here as one declaration each rather than inside
@@ -893,7 +917,7 @@
   }
 
   @media (prefers-reduced-motion: reduce){
-    .card,.card .in,#sheet,#dealSheet{transition:none !important}
+    .card,.card .in,.card .face,#sheet,#dealSheet{transition:none !important}
     .chip.pulse-glow,.panel.milestone{animation:none !important}
     /* keep the hint glow — it's a highlight, not motion — so hints still read */
   }
@@ -1488,6 +1512,15 @@
 </style>
 </head>
 <body>
+<script src="persistence.js"></script>
+<script>
+  // Choose the table before anything below is painted. Left to the main script,
+  // the first frame could show the default table and then change colour.
+  document.body.dataset.cardStyle =
+    SolitairePersistence.loadSettings(localStorage).cardStyle === "original" ? "original" : "crehore";
+  document.documentElement.style.backgroundColor =
+    getComputedStyle(document.body).getPropertyValue("--felt-deep").trim();
+</script>
 
 <div id="app">
   <header id="hud">
@@ -1706,7 +1739,6 @@
 <script src="deal-engine.js"></script>
 <script src="winnable-deals.js"></script>
 <script src="game-rules.js"></script>
-<script src="persistence.js"></script>
 <script src="copy.js"></script>
 <script>
 "use strict";
@@ -1920,6 +1952,7 @@ function newGame(order){
   if(shuffled) playShuffleSound();
   cancelAutoPlay();
   cancelWinDialog();
+  drag = null;   // a held card belongs to the deal being replaced
   order = order || makeShuffle();
   initialDeal = order.slice();
   cards = order.map(id => ({ id, suit: Math.floor(id/13), rank: (id%13)+1, faceUp:false, x:0, y:0 }));
@@ -1940,9 +1973,19 @@ function newGame(order){
 }
 
 /* ================= DOM ================= */
+const CARD_BACK_ART = `${CARD_ASSET_ROOT}/back.webp`;
+const cardArtHTML = src => `<img class="card-art" src="${src}" alt="" decoding="sync" draggable="false">`;
+/* The 52 card elements live as long as the page. A new deal only moves them:
+   rebuilding them made WebKit discard and repaint every card at once. */
 function buildDOM(){
-  board.innerHTML = "";
-  els.clear();
+  if(els.size){
+    clearHintGhosts();
+    for(const el of els.values()){
+      el.classList.remove("dragging","hint","stock-hint","shake");
+      el.style.transitionDelay = "";
+    }
+    return;
+  }
   // placeholders
   const slots = ["stock","waste","f0","f1","f2","f3"];
   for(const name of slots){
@@ -1963,8 +2006,8 @@ function buildDOM(){
     el.className = "card" + (isRed(card.suit) ? " red" : "");
     el.setAttribute("aria-hidden","true");
     el.dataset.id = card.id;
-    el.style.setProperty("--front-image", `url("${cardAssetPath(card.suit, card.rank)}")`);
-    el.innerHTML = `<div class="in"><div class="face front">${originalFaceHTML(card)}</div><div class="face back"><div class="bk"></div></div></div>`;
+    el.innerHTML = `<div class="in"><div class="face front">${cardArtHTML(cardAssetPath(card.suit, card.rank))}${originalFaceHTML(card)}</div>`+
+      `<div class="face back">${cardArtHTML(CARD_BACK_ART)}<div class="bk"></div></div></div>`;
     board.appendChild(el);
     els.set(card.id, el);
   }
@@ -1977,7 +2020,7 @@ function originalFaceHTML(card){
   const indexClass = card.rank===10 ? " ten" : court ? ` court ${court}` : "";
   let center;
   if(card.rank === 1) center = `<div class="mid ace">${suit}</div>`;
-  else if(court) center = `<div class="mid court ${court}"><img class="court-art" src="assets/cards/classic/courts/${CLASSIC_COURT_SUITS[card.suit]}-${CLASSIC_COURT_ART[court]}.svg" alt="" draggable="false"></div>`;
+  else if(court) center = `<div class="mid court ${court}"><img class="court-art" src="assets/cards/classic/courts/${CLASSIC_COURT_SUITS[card.suit]}-${CLASSIC_COURT_ART[court]}.svg" alt="" decoding="sync" draggable="false"></div>`;
   else center = `<div class="mid">${suit}</div>`;
   /* Paint the index after the centre art instead of promoting it with z-index.
      WKWebView can composite a promoted child through its parent's hidden back
@@ -2104,9 +2147,18 @@ function place(card, x, y, z){
 
    Width is linear in the scale — glyphs scale, the em-based padding scales, the
    flex gap does not — so two probes solve it exactly rather than iterating. */
+let hudFitKey = null;
 function fitHudType(){
   const hud = $("hud"), brand = hud.querySelector(".brand"), chips = hud.querySelector(".chips");
   const cs = getComputedStyle(hud);
+  // The probes below restyle the whole page, so run them only when something
+  // that decides the fit has changed, not on every move.
+  const key = [
+    document.body.dataset.cardStyle, innerWidth, innerHeight, hud.clientWidth,
+    cs.paddingLeft, cs.paddingRight, chips.textContent.replace(/\d/g,"0")
+  ].join("|");
+  if(key === hudFitKey) return;
+  hudFitKey = key;
   // Natural width, not the width flex handed out: both marquees are stretched
   // by their layout (flex:1 in Vintage, width:100% in Classic's portrait), so
   // measuring them as laid out would be circular.
@@ -2237,26 +2289,38 @@ function layout(){
     });
   }
 }
-function dealAnimation(){
-  computeGeometry();
-  // start everything at the stock slot
-  const [stockX,stockY] = G.slotPos.stock;
-  for(const card of cards){
-    const el = els.get(card.id);
-    el.style.transition = "none";
-    place(card, stockX, stockY, 1);
+// Apply positions and flips with no transition. Measuring the page makes the
+// browser commit styles, so without this an element that is mid-setup animates
+// from wherever it happened to be: cards slid in from the corner and flipped
+// from face to back every time the app opened or a game was dealt.
+function withoutMotion(apply){
+  board.classList.add("snap");
+  try{
+    apply();
+    void board.offsetHeight;   // commit the end state while transitions are off
+  }finally{
+    board.classList.remove("snap");
   }
-  // force reflow, then animate out with a stagger
-  void board.offsetHeight;
+}
+let dealTimer = null;
+function dealAnimation(){
+  // Start everything at the stock slot, stacked in deal order so the stock
+  // covers the cards about to be dealt.
+  withoutMotion(()=>{
+    computeGeometry();
+    const [stockX,stockY] = G.slotPos.stock;
+    cards.forEach((card,i)=>place(card, stockX, stockY, i+1));
+  });
   let d = 0;
   for(let c=0;c<7;c++) for(const card of P.t[c]){
     els.get(card.id).style.transitionDelay = (reduced?0:(d++)*22)+"ms";
   }
-  for(const card of cards) els.get(card.id).style.transition = "";
-  requestAnimationFrame(()=>{
-    layout();
-    setTimeout(()=>{ for(const card of cards) els.get(card.id).style.transitionDelay = "" }, 900);
-  });
+  if(dealTimer) clearTimeout(dealTimer);
+  dealTimer = setTimeout(()=>{
+    dealTimer = null;
+    for(const card of cards) els.get(card.id).style.transitionDelay = "";
+  }, 900);
+  requestAnimationFrame(layout);
 }
 
 /* ================= rules ================= */
@@ -2689,10 +2753,13 @@ function slotXY(dst){
   return [t.x, t.y + G.ch*0.34];
 }
 let ghostTimers = [];
-function ghostMove(h){
+function clearHintGhosts(){
   ghostTimers.forEach(clearTimeout); ghostTimers = [];
   board.querySelectorAll(".ghost").forEach(g=>g.remove());
   board.querySelectorAll(".move-source-hint").forEach(el=>el.classList.remove("move-source-hint"));
+}
+function ghostMove(h){
+  clearHintGhosts();
   const [dx,dy] = slotXY(h.dst);
   const off = G.ch*0.34;
   const ghosts = h.src.map((c,i)=>{
@@ -3034,7 +3101,7 @@ function tryResume(){
       saveJSON(KEY_STATS,stats);
       saveGame();
     }
-    layout(); updateHUD(); updateButtons();
+    withoutMotion(layout); updateHUD(); updateButtons();
     if(started) startTimer();
     maybeAutoFinish();
     return true;
@@ -3687,13 +3754,25 @@ function relayoutBoard(){
   if(resizeLayoutFrame) cancelAnimationFrame(resizeLayoutFrame);
   resizeLayoutFrame = requestAnimationFrame(()=>{
     resizeLayoutFrame=null;
-    if(P) layout();
+    fitHudType();
+    // iOS resizes the app to both orientations for its app-switcher snapshots,
+    // so leaving and returning lands here too. Do nothing if the table is the
+    // size it was laid out for, and otherwise re-place the cards outright:
+    // gliding them was visible as the app came back. A deal in progress keeps
+    // its motion.
+    if(G && board.clientWidth===G.bw && board.clientHeight===G.bh) return;
+    if(dealTimer) layout();
+    else withoutMotion(layout);
   });
 }
 window.addEventListener("resize",relayoutBoard);
-// The display faces load with font-display:swap, so the first fit is measured
-// against fallback metrics. Re-run it once the real faces are in.
-if(document.fonts && document.fonts.ready) document.fonts.ready.then(relayoutBoard);
+// Until a display face has loaded, the HUD is fitted against fallback metrics.
+// Re-fit once the real faces are in, at launch and after a card-style change.
+function refitForFonts(){ hudFitKey=null; relayoutBoard() }
+if(document.fonts && document.fonts.ready){
+  document.fonts.ready.then(refitForFonts);
+  document.fonts.addEventListener?.("loadingdone",refitForFonts);
+}
 // On iOS the landscape media query can update a beat before 100dvh settles.
 // Observing the board catches that second size change; the delayed fallback
 // also covers older WebViews without ResizeObserver.
@@ -3706,9 +3785,55 @@ window.addEventListener("orientationchange",()=>{
 
 /* ================= boot ================= */
 if(!hapticsAvailable()) $("rowHaptics").style.display = "none";
-if(!tryResume()) newGame();
+const resumed = tryResume();
+if(!resumed) newGame();
 updateHUD();
 scheduleMidnightRefresh();
+
+/* Hold the native launch screen until the table behind it is finished. On a
+   timer it could fade while artwork, type, or the safe-area insets were still
+   arriving, showing an empty or misplaced table for a few frames. If this never
+   finishes, launchShowDuration in capacitor.config.json hides it regardless. */
+const LaunchScreen = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen;
+const nextFrame = ()=>new Promise(resolve=>requestAnimationFrame(resolve));
+async function tableSettled(){
+  if(document.readyState !== "complete")
+    await new Promise(resolve=>window.addEventListener("load",resolve,{once:true}));
+  if(document.fonts) await document.fonts.ready;
+  await Promise.all([...board.querySelectorAll("img")]
+    .filter(img=>img.getClientRects().length)
+    .map(img=>img.decode().catch(()=>{})));
+  // iOS reports the insets a few frames after the page first lays out. Not every
+  // screen has any, so waiting for them is bounded.
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) "+
+    "env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  document.body.appendChild(probe);
+  const insetDeadline = performance.now()+800;
+  let seen = "", since = 0;
+  for(;;){
+    await nextFrame();
+    const now = performance.now(), box = board.getBoundingClientRect(), inset = getComputedStyle(probe);
+    const insets = [inset.paddingTop,inset.paddingRight,inset.paddingBottom,inset.paddingLeft];
+    const shape = [innerWidth,innerHeight,box.top,box.width,box.height,...insets].join();
+    if(shape !== seen){ seen = shape; since = now; }
+    const insetsKnown = insets.some(v=>parseFloat(v)>0) || now>insetDeadline;
+    if(insetsKnown && now-since>=150 && !resizeLayoutFrame) break;
+  }
+  probe.remove();
+  // Let the settled frame reach the screen before anything uncovers it.
+  await nextFrame(); await nextFrame();
+}
+if(LaunchScreen){
+  // The player cannot see or touch a resumed game yet, so its clock waits too.
+  stopTimer();
+  const uncovered = tableSettled().then(()=>{
+    // The first deal has already played out of sight; replay it as the screen lifts.
+    if(!resumed && !started) dealAnimation();
+    return LaunchScreen.hide();
+  }).catch(()=>{});
+  Promise.race([uncovered, new Promise(resolve=>setTimeout(resolve,3000))]).then(resumeTimerIfPlaying);
+}
 
 /* Register the service worker for offline/installable web play.
    Skip inside the native Capacitor shell (it serves locally and a SW under
