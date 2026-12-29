@@ -120,3 +120,32 @@ test("card artwork is decoded with the card, and only the visible side is painte
   }));
   expect(result).toEqual({ decoding: ["sync"], backgrounds: ["none"], wrong: 0 });
 });
+
+test("the launch screen stays up until the table is finished", async ({ page }) => {
+  await open(page, "crehore");
+  await page.addInitScript(() => {
+    window.hides_ = [];
+    window.Capacitor = { Plugins: { SplashScreen: { hide: async () => {
+      window.hides_.push({
+        art: [...document.querySelectorAll("#board img")]
+          .filter((img) => img.getClientRects().length)
+          .every((img) => img.complete && img.naturalWidth > 0),
+        fonts: document.fonts.status,
+        placed: board.clientWidth === G.bw && board.clientHeight === G.bh
+      });
+    } } } };
+  });
+  // Artwork that arrives late must hold the launch screen, not be revealed by it.
+  let released = false;
+  await page.route("**/crehore-1820/cards/*.webp", async (route) => {
+    await new Promise((done) => setTimeout(done, 900));
+    released = true;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => hides_.length)).toBe(0);
+  await page.waitForFunction(() => hides_.length > 0);
+  expect(released).toBe(true);
+  expect(await page.evaluate(() => hides_)).toEqual([{ art: true, fonts: "loaded", placed: true }]);
+});

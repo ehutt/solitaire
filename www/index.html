@@ -1970,7 +1970,7 @@ function originalFaceHTML(card){
   const indexClass = card.rank===10 ? " ten" : court ? ` court ${court}` : "";
   let center;
   if(card.rank === 1) center = `<div class="mid ace">${suit}</div>`;
-  else if(court) center = `<div class="mid court ${court}"><img class="court-art" src="assets/cards/classic/courts/${CLASSIC_COURT_SUITS[card.suit]}-${CLASSIC_COURT_ART[court]}.svg" alt="" draggable="false"></div>`;
+  else if(court) center = `<div class="mid court ${court}"><img class="court-art" src="assets/cards/classic/courts/${CLASSIC_COURT_SUITS[card.suit]}-${CLASSIC_COURT_ART[court]}.svg" alt="" decoding="sync" draggable="false"></div>`;
   else center = `<div class="mid">${suit}</div>`;
   /* Paint the index after the centre art instead of promoting it with z-index.
      WKWebView can composite a promoted child through its parent's hidden back
@@ -3721,6 +3721,42 @@ if(!hapticsAvailable()) $("rowHaptics").style.display = "none";
 if(!tryResume()) newGame();
 updateHUD();
 scheduleMidnightRefresh();
+
+/* Hold the native launch screen until the table behind it is finished. On a
+   timer it could fade while artwork, type, or the safe-area insets were still
+   arriving, showing an empty or misplaced table for a few frames. If this never
+   finishes, launchShowDuration in capacitor.config.json hides it regardless. */
+const LaunchScreen = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen;
+const nextFrame = ()=>new Promise(resolve=>requestAnimationFrame(resolve));
+async function tableSettled(){
+  if(document.readyState !== "complete")
+    await new Promise(resolve=>window.addEventListener("load",resolve,{once:true}));
+  if(document.fonts) await document.fonts.ready;
+  await Promise.all([...board.querySelectorAll("img")]
+    .filter(img=>img.getClientRects().length)
+    .map(img=>img.decode().catch(()=>{})));
+  // iOS reports the insets a few frames after the page first lays out. Not every
+  // screen has any, so waiting for them is bounded.
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) "+
+    "env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  document.body.appendChild(probe);
+  const insetDeadline = performance.now()+800;
+  let seen = "", since = 0;
+  for(;;){
+    await nextFrame();
+    const now = performance.now(), box = board.getBoundingClientRect(), inset = getComputedStyle(probe);
+    const insets = [inset.paddingTop,inset.paddingRight,inset.paddingBottom,inset.paddingLeft];
+    const shape = [innerWidth,innerHeight,box.top,box.width,box.height,...insets].join();
+    if(shape !== seen){ seen = shape; since = now; }
+    const insetsKnown = insets.some(v=>parseFloat(v)>0) || now>insetDeadline;
+    if(insetsKnown && now-since>=150 && !resizeLayoutFrame) break;
+  }
+  probe.remove();
+  // Let the settled frame reach the screen before anything uncovers it.
+  await nextFrame(); await nextFrame();
+}
+if(LaunchScreen) tableSettled().then(()=>LaunchScreen.hide()).catch(()=>{});
 
 /* Register the service worker for offline/installable web play.
    Skip inside the native Capacitor shell (it serves locally and a SW under
