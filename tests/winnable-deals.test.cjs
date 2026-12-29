@@ -51,6 +51,7 @@ test("table settings keep their labels and preferred order", () => {
   const cardStyle = html.indexOf('data-copy-prefix="cardStyle"');
   const draw = html.indexOf('data-copy-prefix="draw"');
   const autoMove = html.indexOf('data-copy-prefix="autoMove"');
+  const soundSection = html.indexOf('data-copy="soundSection"');
   const sound = html.indexOf('data-copy-prefix="shuffleSound"');
   const haptics = html.indexOf('data-copy-prefix="haptics"');
   const dealMix = html.indexOf('data-copy-prefix="dealMix"');
@@ -58,8 +59,8 @@ test("table settings keep their labels and preferred order", () => {
   const record = html.indexOf('data-copy="yourRecord"');
 
   assert.deepEqual(
-    [cardStyle, draw, autoMove, sound, haptics, dealMix, restart, record],
-    [cardStyle, draw, autoMove, sound, haptics, dealMix, restart, record]
+    [cardStyle, draw, autoMove, haptics, soundSection, sound, dealMix, restart, record],
+    [cardStyle, draw, autoMove, haptics, soundSection, sound, dealMix, restart, record]
       .toSorted((left, right) => left - right),
   );
   assert.equal(Copy.text.cardStyleDescription, "Change the theme without restarting your deal");

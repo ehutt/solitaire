@@ -39,6 +39,7 @@
     autoMoveDescription: "Send exposed cards to the foundation automatically",
     on: "On",
     off: "Off",
+    soundSection: "Sound",
     shuffleSound: "Shuffle sound",
     shuffleSoundDescription: "Plays when a new deal starts.",
     muted: "Muted",
