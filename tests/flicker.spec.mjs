@@ -152,3 +152,21 @@ test("the launch screen stays up until the table is finished", async ({ page }) 
   expect(await page.evaluate(() => hides_)).toEqual([{ art: true, fonts: "loaded", clock: true, placed: true }]);
   await page.waitForFunction(() => timerId !== null);
 });
+
+test("a first deal plays as the launch screen lifts", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Capacitor = { Plugins: { SplashScreen: { hide: async () => {
+      const [x, y] = G.slotPos.stock;
+      window.atStock_ = cards.filter((card) => card.x === x && card.y === y).length;
+    } } } };
+  });
+  await page.setViewportSize(PORTRAIT);
+  await page.goto("/index.html");
+  await page.waitForFunction(() => window.atStock_ !== undefined);
+  expect(await page.evaluate(() => atStock_), "no card has been dealt yet").toBe(52);
+  await page.waitForTimeout(1100);
+  expect(await page.evaluate(() => {
+    const [x, y] = G.slotPos.stock;
+    return cards.filter((card) => card.x === x && card.y === y).length;
+  })).toBe(24);
+});

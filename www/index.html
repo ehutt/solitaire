@@ -3718,7 +3718,8 @@ window.addEventListener("orientationchange",()=>{
 
 /* ================= boot ================= */
 if(!hapticsAvailable()) $("rowHaptics").style.display = "none";
-if(!tryResume()) newGame();
+const resumed = tryResume();
+if(!resumed) newGame();
 updateHUD();
 scheduleMidnightRefresh();
 
@@ -3759,7 +3760,11 @@ async function tableSettled(){
 if(LaunchScreen){
   // The player cannot see or touch a resumed game yet, so its clock waits too.
   stopTimer();
-  const uncovered = tableSettled().then(()=>LaunchScreen.hide()).catch(()=>{});
+  const uncovered = tableSettled().then(()=>{
+    // The first deal has already played out of sight; replay it as the screen lifts.
+    if(!resumed && !started) dealAnimation();
+    return LaunchScreen.hide();
+  }).catch(()=>{});
   Promise.race([uncovered, new Promise(resolve=>setTimeout(resolve,3000))]).then(resumeTimerIfPlaying);
 }
 
