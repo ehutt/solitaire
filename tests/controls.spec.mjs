@@ -591,6 +591,8 @@ test("play in silent mode is off by default, app-only, and uses the native playe
   await boot(page);
   const calls = () => page.evaluate(() => window.nativeCalls);
   await page.click("#btnMenu");
+  // Opening Settings moves focus a frame later; let it land before using keys.
+  await expect(page.locator("#btnSheetClose")).toBeFocused();
   await expect(page.locator("#segSilentOff")).toHaveAttribute("aria-pressed", "true");
   expect(await calls()).toEqual([]);
 
