@@ -709,3 +709,55 @@ test("play in silent mode is off by default, app-only, and uses the native playe
   await page.click("#btnMenu");
   await expect(page.locator("#segSilentOn")).toHaveAttribute("aria-pressed", "true");
 });
+
+for (const pile of ["full", "empty"]) {
+  test(`the ${pile} stock pile answers a tap while its hint glows`, async ({ page }) => {
+    await boot(page);
+    const before = await page.evaluate((empty) => {
+      if (empty) while (P.stock.length) draw();
+      findHints = () => [];              // leave the stock as the only advice
+      stockPlayable = () => true;
+      return { stock: P.stock.length, waste: P.waste.length };
+    }, pile === "empty");
+
+    await page.click("#btnHint");
+    await expect(page.locator(".stock-hint")).toHaveCount(1);
+    await expect(page.locator("#toast")).toHaveClass(/show/);
+
+    // Tap by position: whatever is on top of the pile must take it at once.
+    const box = await page.locator('.ph[data-slot="stock"]').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    const after = await page.evaluate(() => ({ stock: P.stock.length, waste: P.waste.length }));
+    expect(after).toEqual(pile === "empty"
+      ? { stock: before.waste, waste: 0 }
+      : { stock: before.stock - 1, waste: before.waste + 1 });
+    // The hint has been taken, so neither its glow nor its message lingers.
+    await expect(page.locator(".stock-hint")).toHaveCount(0, { timeout: 200 });
+    await expect(page.locator("#toast")).not.toHaveClass(/show/, { timeout: 200 });
+  });
+}
+
+for (const [name, viewport] of [
+  ["portrait", { width: 390, height: 844 }],
+  ["landscape", { width: 844, height: 390 }],
+]) {
+  test(`quick taps on the stock all count in ${name}`, async ({ page }) => {
+    await boot(page);
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(300);
+    const box = await page.locator('.ph[data-slot="stock"]').boundingBox();
+    const { moves: start, stock } = await page.evaluate(() => {
+      settings.autoComplete = false;
+      return { moves, stock: P.stock.length };
+    });
+
+    // Through the whole pile, the recycle, and one more: far faster than a glide.
+    for (let i = 0; i < stock + 2; i++) {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    }
+
+    expect(await page.evaluate(() => [moves, P.stock.length, P.waste.length]))
+      .toEqual([start + stock + 2, stock - 1, 1]);
+  });
+}
