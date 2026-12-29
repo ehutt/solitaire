@@ -28,7 +28,9 @@ for a native iOS build.
   Windows original), painted on canvas, followed by a stats card
 - **Deal animation, 3D card flips, restart-same-deal**, and full persistence —
   close the tab mid-game and it resumes exactly where you left off
-- **Recorded card-shuffle sound** on fresh deals, with a persistent mute setting
+- **Recorded card-shuffle sound** on fresh deals, with a volume slider (a
+  share of the device volume) and mute; plays over music and podcasts, and
+  follows the iPhone's silent mode
 - Respects `prefers-reduced-motion`
 
 ## Design

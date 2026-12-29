@@ -58,6 +58,7 @@ function defaultSettings() {
     winnablePercent: 100,
     autoComplete: true,
     sound: true,
+    soundVolume: 50,
     haptics: true,
     cardStyle: "crehore",
   };
@@ -252,9 +253,23 @@ test("legacy settings migrate to a complete versioned value", () => {
     winnablePercent: 0,
     autoComplete: true,
     sound: true,
+    soundVolume: 50,
     haptics: true,
     cardStyle: "crehore",
   });
+});
+
+test("shuffle volume defaults to half and rejects out-of-range values", () => {
+  const load = (value) =>
+    Persistence.loadSettings(
+      memoryStorage({ [Persistence.KEYS.settings]: JSON.stringify(value) }),
+      silentLogger
+    ).soundVolume;
+
+  assert.equal(load({ sound: false }), 50);
+  assert.equal(load({ soundVolume: 0 }), 0);
+  assert.equal(load({ soundVolume: 80 }), 80);
+  assert.equal(load({ soundVolume: 400 }), 50);
 });
 
 test("settings and stats writes include the current schema version", () => {

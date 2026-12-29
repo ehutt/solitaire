@@ -123,6 +123,7 @@
       "dealMode",
       "autoComplete",
       "sound",
+      "soundVolume",
       "haptics",
       "cardStyle",
     ];
@@ -136,9 +137,8 @@
       return false;
     }
     if (
-      !isOptional(
-        value.winnablePercent,
-        (percent) => Number.isFinite(percent) && percent >= 0 && percent <= 100
+      ![value.winnablePercent, value.soundVolume].every((field) =>
+        isOptional(field, (percent) => Number.isFinite(percent) && percent >= 0 && percent <= 100)
       )
     ) {
       return false;
@@ -168,6 +168,7 @@
       winnablePercent,
       autoComplete: value.autoComplete ?? true,
       sound: value.sound ?? true,
+      soundVolume: value.soundVolume ?? 50,
       haptics: value.haptics ?? true,
       cardStyle: value.cardStyle ?? "crehore",
     };

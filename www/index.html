@@ -80,6 +80,8 @@
     --type-row:1.08rem;         /* settings row labels */
     --type-row-sub:.86rem;      /* their explanatory second line */
     --type-seg:.96rem;          /* segmented-control options */
+    --slider-width:min(220px,46vw); /* settings sliders */
+    --slider-height:32px;
     --type-mix-label:.8rem;     /* deal-mix end labels */
     --type-mix-stop:.68rem;     /* deal-mix tick marks */
     --type-statline:.96rem;     /* inline record summaries */
@@ -790,16 +792,17 @@
     background:transparent;border:1px solid var(--rule);border-radius:var(--settings-pill-radius);padding:2px;gap:1px;
   }
   #sheet .seg button{border-radius:var(--settings-pill-radius)}
-  .deal-mix{width:min(220px,46vw)}
+  .deal-mix,.sound-volume{width:var(--slider-width)}
   .deal-mix-labels{
     display:flex;justify-content:space-between;align-items:center;
     margin-bottom:2px;font-size:var(--type-mix-label);color:var(--chrome-ink-muted)
   }
-  .deal-mix input{
-    display:block;width:100%;height:32px;margin:0;accent-color:var(--slider-accent,var(--brass));
+  .deal-mix input,.sound-volume input{
+    display:block;width:100%;height:var(--slider-height);margin:0;accent-color:var(--slider-accent,var(--brass));
     cursor:pointer
   }
-  .deal-mix input:focus-visible{outline:2px solid var(--brass-soft);outline-offset:2px}
+  .deal-mix input:focus-visible,.sound-volume input:focus-visible{outline:2px solid var(--brass-soft);outline-offset:2px}
+  .sound-volume input:disabled{opacity:.4;cursor:default}
   .deal-mix-stops{
     display:flex;justify-content:space-between;padding:0 7px;margin-top:-5px;
     color:var(--chrome-ink-muted);font-size:var(--type-mix-stop);line-height:1
@@ -1322,6 +1325,8 @@
       --type-section-label:1rem;
       --type-close:2rem;
       --type-row:1.65rem;
+      --slider-width:min(300px,42vw);
+      --slider-height:40px;
       --type-row-sub:1.3rem;
       --type-seg:1.42rem;
       --type-statline:1.4rem;
@@ -1375,8 +1380,6 @@
     .seg button{padding:13px 27px}
     .statline{gap:30px;padding-top:18px}
     #sheet #btnRestart{padding:14px 28px}
-    .deal-mix{width:min(300px,42vw)}
-    .deal-mix input{height:40px}
     /* "Your record" preview */
     .record-preview{gap:12px;margin-top:14px}
     .record-card{padding:16px 18px;border-radius:14px}
@@ -1645,6 +1648,13 @@
       <button id="segSoundOff" data-copy="muted"></button>
     </div>
   </div>
+  <div class="row">
+    <div data-copy-prefix="shuffleVolume"><span class="sub2" id="soundVolumeSummary"></span></div>
+    <div class="sound-volume">
+      <input id="soundVolume" type="range" min="0" max="100" step="5" value="50"
+        aria-label="Shuffle volume" aria-valuetext="50% of your device volume">
+    </div>
+  </div>
   <div class="row" id="rowHaptics">
     <div data-copy-prefix="haptics"><span class="sub2" data-copy="hapticsDescription"></span></div>
     <div class="seg">
@@ -1735,26 +1745,66 @@ let undos = 0; // first undo each game is free; the rest count as a move
 let hintUsed = false, gameVariant = null;
 let timerId = null, midnightTimer = null, autoPlayTimer = null, winDialogTimer = null;
 
-/* Sound — a short CC0 recording. Fresh deals always attempt playback; browser
-   autoplay policy may silence only the automatic deal at initial page load. */
-const shuffleAudio = new Audio("assets/audio/card-shuffle.mp3");
-shuffleAudio.preload = "auto";
-shuffleAudio.volume = .65;
+/* Sound — a short CC0 recording, played through Web Audio rather than an
+   <audio> element for two reasons, both specific to iOS: an <audio> element
+   takes over the audio session and pauses the player's music or podcast, and
+   its .volume is read-only there. Web Audio mixes with other apps, and its gain
+   is a fraction of whatever the device volume is set to. Fresh deals always
+   attempt playback; browser autoplay policy may silence only the automatic deal
+   at initial page load. */
+const SHUFFLE_LATE_MS = 1000; // a shuffle this long after its deal is just noise
+let shuffleContext = null, shuffleGain = null, shuffleBuffer = null;
+let shuffleSource = null, shuffleRequest = 0;
+try{
+  // "ambient" is already WebKit's default for Web Audio; ask for it explicitly
+  // where the Audio Session API exists.
+  if(navigator.audioSession) navigator.audioSession.type = "ambient";
+  shuffleContext = new AudioContext();
+  shuffleGain = shuffleContext.createGain();
+  shuffleGain.connect(shuffleContext.destination);
+  shuffleBuffer = fetch("assets/audio/card-shuffle.mp3")
+    .then(response=>response.arrayBuffer())
+    .then(data=>shuffleContext.decodeAudioData(data));
+  shuffleBuffer.catch(()=>{});
+}catch(e){ shuffleContext = null; /* audio is optional */ }
+function stopShuffleSound(){
+  shuffleRequest++; // also abandons a request still waiting to start
+  const source = shuffleSource;
+  shuffleSource = null;
+  if(source) source.stop();
+}
 function playShuffleSound(){
-  if(settings.sound === false) return;
+  if(settings.sound === false || !shuffleContext) return;
   try{
-    shuffleAudio.pause();
-    shuffleAudio.currentTime = 0;
-    const playing = shuffleAudio.play();
-    if(playing) playing.catch(()=>{});
+    stopShuffleSound();
+    const request = shuffleRequest, requestedAt = performance.now();
+    // resume() has to be called inside the tap itself, not after the decode.
+    Promise.all([shuffleBuffer, shuffleContext.resume()]).then(([buffer])=>{
+      if(request !== shuffleRequest) return;
+      if(performance.now() - requestedAt > SHUFFLE_LATE_MS) return shuffleContext.suspend();
+      const source = shuffleContext.createBufferSource();
+      source.buffer = buffer;
+      source.connect(shuffleGain);
+      // Leave the audio hardware idle between deals.
+      source.onended = ()=>{
+        if(shuffleSource !== source) return;
+        shuffleSource = null;
+        shuffleContext.suspend().catch(()=>{});
+      };
+      shuffleGain.gain.value = settings.soundVolume / 100;
+      shuffleSource = source;
+      source.start();
+    }).catch(()=>{
+      if(request === shuffleRequest) shuffleContext.suspend().catch(()=>{});
+    });
   }catch(e){ /* audio is optional; gameplay must continue */ }
 }
 function setSound(enabled){
   settings.sound = enabled;
   saveJSON(KEY_SET,settings);
-  if(!enabled){
-    shuffleAudio.pause();
-    shuffleAudio.currentTime = 0;
+  if(!enabled && shuffleContext){
+    stopShuffleSound();
+    shuffleContext.suspend().catch(()=>{});
   }
   refreshSheet();
 }
@@ -3462,6 +3512,21 @@ $("dealMix").onchange = ()=>{
   updateDealMix();
   toast(Copy.nextDealToast(dealMixText(settings.winnablePercent).label));
 };
+function updateSoundVolume(){
+  const summary = Copy.shuffleVolumeText(settings.soundVolume);
+  $("soundVolume").value = settings.soundVolume;
+  $("soundVolume").disabled = settings.sound === false;
+  $("soundVolume").setAttribute("aria-valuetext",summary);
+  $("soundVolumeSummary").textContent = summary;
+}
+$("soundVolume").oninput = event=>{
+  settings.soundVolume = Number(event.target.value);
+  updateSoundVolume();
+};
+$("soundVolume").onchange = ()=>{
+  saveJSON(KEY_SET,settings);
+  playShuffleSound(); // let the player hear the level they just picked
+};
 $("segAutoOn").onclick = ()=>{ settings.autoComplete=true; saveJSON(KEY_SET,settings); refreshSheet(); updateButtons(); maybeAutoFinish() };
 $("segAutoOff").onclick = ()=>{
   settings.autoComplete=false; cancelAutoPlay(); autoRunning=false; autoCascading=false;
@@ -3564,6 +3629,7 @@ function setSeg(id,on){
 }
 function refreshSheet(){
   updateDealMix();
+  updateSoundVolume();
   setSeg("segD1", !settings.draw3);
   setSeg("segD3", settings.draw3);
   setSeg("segAutoOn", settings.autoComplete !== false);
