@@ -650,6 +650,9 @@ test("shuffle volume defaults to half, previews on release, and persists", async
   await expect(slider).toHaveValue("50");
   await expect(page.locator("#soundVolumeSummary")).toHaveText("50% of your device volume");
 
+  // Opening the sheet moves focus to its close button on the next frame. On a
+  // slow machine that can land after our own focus and swallow the key press.
+  await expect(page.locator("#btnSheetClose")).toBeFocused();
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#soundVolumeSummary")).toHaveText("55% of your device volume");
