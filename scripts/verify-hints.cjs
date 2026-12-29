@@ -51,7 +51,7 @@ function functionSource(name, optional = false) {
 
 const HINT_FUNCTIONS = [
   "canFound", "canSafelyAutoFound", "scoredHeights", "canTab", "cardIsPlayable", "stockPlayable",
-  "reachableDrawThreeCards", "hasKingForEmptyColumn", "findHint", "findAnyMove",
+  "reachableDrawThreeCards", "hasKingForEmptyColumn", "findHints", "findAnyMove",
   "snapshotTable", "simAccepts", "simPlayable", "simKey", "simMoves", "simApply",
   "simProgress", "findProgressPath",
 ];
@@ -86,8 +86,7 @@ function hintSandbox(draw3) {
        return stockPlayable(settings.draw3 ? reachableDrawThreeCards() : undefined);
      }
      function movesRemain(){
-       const h = findHint();
-       if(h && h.src.length) return true;
+       if(findHints().length) return true;
        if(stockHelps()) return true;
        return !!(typeof findProgressPath === "function" ? findProgressPath() : findAnyMove());
      }`, sandbox);
@@ -108,9 +107,8 @@ function toAppPiles(state) {
 
 // The app hint expressed as a core action, so it can be applied and solved.
 function hintAction(sandbox, state) {
-  const h = sandbox.findHint();
-  let source = "findHint";
-  let move = h && h.src.length ? h : null;
+  let source = "findHints";
+  let move = sandbox.findHints()[0];
   // Like hint(), send the player to the stock before searching several plies.
   if (!move && sandbox.stockHelps()) return null;
   if (!move) {
@@ -119,7 +117,7 @@ function hintAction(sandbox, state) {
   }
   if (!move) return null;
   const head = move.src[0];
-  if (move.dst[0] === "f" && source === "findHint") source = "findHint:foundation";
+  if (move.dst[0] === "f" && source === "findHints") source = "findHints:foundation";
   if (head.rank <= state.f[head.suit]) {
     return { source, action: ["f", head.suit, "t", Number(move.dst.slice(1))] };
   }

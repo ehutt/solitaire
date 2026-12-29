@@ -2105,6 +2105,7 @@ function fitHudType(){
   document.body.style.setProperty("--stat-fit", stat.toFixed(3));
 }
 function layout(){
+  clearGhosts();                    // a preview never outlives the table it shows
   fitHudType();
   computeGeometry();
   const {
@@ -2430,42 +2431,53 @@ window.addEventListener("pointercancel", ()=>{
 });
 
 /* ================= hint ================= */
-function findHint(){
+// Every single move worth recommending, best first. Hint steps through these.
+function findHints(){
+  const hints = [];
+  const add = (src,dst)=>hints.push({src,dst});
   const wTop = topOf(P.waste);
   const scored = scoredHeights();
-  const gains = card => card.rank>scored[card.suit];
+  const gains = card => card.rank>scored[card.suit] && canFound(card);
+  const ready = P.t.map(topOf).filter(card=>card && card.faceUp && gains(card));
+  if(wTop && canFound(wTop)) ready.unshift(wTop);
   // Foundation plays come first, but only the ones that cannot strand a card
   // the tableau still needs — the same test autoplay applies. Sending a card
   // up too early is the classic way a winnable deal is lost, so the risky
   // ones wait below the reveals rather than leading the recommendation.
-  if(wTop && canSafelyAutoFound(wTop)) return {src:[wTop], dst:"f"+wTop.suit};
-  for(let c=0;c<7;c++){ const t=topOf(P.t[c]); if(t && t.faceUp && gains(t) && canSafelyAutoFound(t)) return {src:[t], dst:"f"+t.suit} }
+  // A safe card belongs on its foundation, so no other home is offered for it.
+  const safe = ready.filter(canSafelyAutoFound);
+  for(const card of safe) add([card],"f"+card.suit);
   // useful tableau runs
   for(let c=0;c<7;c++){
     const pile = P.t[c];
     const fi = pile.findIndex(x=>x.faceUp);
-    if(fi<0) continue;
+    if(fi<0 || safe.includes(pile[fi])) continue;
     const head = pile[fi];
+    let emptyOffered = false;                     // empty columns are all alike
     for(let d2=0; d2<7; d2++){
       if(d2===c || !canTab(head,d2)) continue;
+      const empty = P.t[d2].length===0;
+      if(empty && emptyOffered) continue;
       const reveals = fi>0;                       // uncovers a face-down card
       // Emptying a fully exposed column is only progress when another exposed
       // king can actually use that space. Otherwise the move is immediately
       // reversible and Hint can bounce the same run between two columns.
-      const frees = fi===0 && P.t[d2].length>0 && hasKingForEmptyColumn(c);
-      if(reveals || frees) return {src:pile.slice(fi), dst:"t"+d2};
+      const frees = fi===0 && !empty && hasKingForEmptyColumn(c);
+      if(reveals || frees) add(pile.slice(fi),"t"+d2);
+      emptyOffered ||= empty;
     }
   }
   // The foundation plays held back above. Still progress, so they keep the
   // deal off the out-of-moves dialog; they just are not the first advice.
-  if(wTop && canFound(wTop)) return {src:[wTop], dst:"f"+wTop.suit};
-  for(let c=0;c<7;c++){ const t=topOf(P.t[c]); if(t && t.faceUp && gains(t) && canFound(t)) return {src:[t], dst:"f"+t.suit} }
-  if(wTop) for(let c=0;c<7;c++) if(canTab(wTop,c)) return {src:[wTop], dst:"t"+c};
-  if(P.stock.length || P.waste.length) return {src:[], dst:"stock"};
-  return null;
+  for(const card of ready) if(!safe.includes(card)) add([card],"f"+card.suit);
+  if(wTop && !safe.includes(wTop)){
+    const col = P.t.findIndex((pile,c)=>!pile.length && canTab(wTop,c));
+    for(let c=0;c<7;c++) if(canTab(wTop,c) && (P.t[c].length || c===col)) add([wTop],"t"+c);
+  }
+  return hints;
 }
 // Every legal card-to-card move on the table, including partial face-up runs
-// and moves that only shuffle cards between columns. findHint deliberately
+// and moves that only shuffle cards between columns. findHints deliberately
 // skips these because they make no progress — but "makes no progress" is not
 // "is not a move", and only the latter means the deal is actually dead. Any
 // face-up card is draggable with everything above it, so enumerating face-up
@@ -2675,10 +2687,13 @@ function slotXY(dst){
   return [t.x, t.y + G.ch*0.34];
 }
 let ghostTimers = [];
-function ghostMove(h){
+function clearGhosts(){
   ghostTimers.forEach(clearTimeout); ghostTimers = [];
   board.querySelectorAll(".ghost").forEach(g=>g.remove());
   board.querySelectorAll(".move-source-hint").forEach(el=>el.classList.remove("move-source-hint"));
+}
+function ghostMove(h){
+  clearGhosts();
   const [dx,dy] = slotXY(h.dst);
   const off = G.ch*0.34;
   const ghosts = h.src.map((c,i)=>{
@@ -2711,12 +2726,27 @@ function toast(msg){
   if(toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(()=> t.classList.remove("show"), 1800);
 }
+// Each tap shows the next recommendation right away, cutting off the preview
+// before it, and wraps round after the last. Any change to the table restarts
+// from the best move.
+let hintCycle = {table:"", index:0};
+function nextHint(hints){
+  const table = JSON.stringify(serialize());
+  const index = hintCycle.table===table ? (hintCycle.index+1)%hints.length : 0;
+  hintCycle = {table, index};
+  return index;
+}
 function hint(){
   if(autoRunning || won) return;
   hintUsed = true;
   saveGame();
-  const h = findHint();
-  if(h && h.src.length){ ghostMove(h); return }         // best move → ghost preview
+  const hints = findHints();
+  if(hints.length){
+    const index = nextHint(hints);
+    ghostMove(hints[index]);
+    if(hints.length>1) toast(Copy.hintPosition(index+1,hints.length));
+    return;
+  }
   const helps = stockPlayable();
   if(helps){
     if(!settings.draw3 || stockPlayable(reachableDrawThreeCards())){

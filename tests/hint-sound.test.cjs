@@ -418,7 +418,7 @@ function ruleContext(P) {
     vm.runInContext(source[0], context);
   }
   for (const name of [
-    "canFound", "canSafelyAutoFound", "scoredHeights", "canTab", "findAnyMove", "findHint",
+    "canFound", "canSafelyAutoFound", "scoredHeights", "canTab", "findAnyMove", "findHints",
     "hasKingForEmptyColumn", "reachableDrawThreeCards", "safeAutoMoveCandidate",
     "snapshotTable", "simAccepts", "simPlayable", "simKey", "simMoves", "simApply",
     "simProgress", "findProgressPath",
@@ -428,11 +428,11 @@ function ruleContext(P) {
   return context;
 }
 
-test("findAnyMove sees partial-run shuffles that findHint deliberately skips", () => {
+test("findAnyMove sees partial-run shuffles that findHints deliberately skips", () => {
   const { P, run } = shuffleOnlyTable();
   const context = ruleContext(P);
 
-  assert.equal(context.findHint(), null, "no progress-making move exists");
+  assert.equal(context.findHints()[0], undefined, "no progress-making move exists");
   const fallback = context.findAnyMove();
   assert.ok(fallback, "a legal move still exists");
   assert.deepEqual(fallback.src, run);
@@ -455,7 +455,7 @@ test("a shuffle-only table has no progress path, so hint reports it stuck", () =
   const { P } = shuffleOnlyTable();
   const context = ruleContext(P);
 
-  assert.equal(context.findHint(), null, "no single move makes progress");
+  assert.equal(context.findHints()[0], undefined, "no single move makes progress");
   assert.ok(context.findAnyMove(), "shuffles are still legal");
   assert.equal(context.findProgressPath(), null, "but none of them lead anywhere");
 });
@@ -473,7 +473,7 @@ test("hint searches several plies for a line that reaches real progress", () => 
   };
   const context = ruleContext(P);
 
-  assert.equal(context.findHint(), null, "no single move makes progress");
+  assert.equal(context.findHints()[0], undefined, "no single move makes progress");
   const path = context.findProgressPath();
   assert.ok(path, "a two-move line reaches a face-down card");
   assert.deepEqual(path.src, [sevenD]);
@@ -502,7 +502,7 @@ test("hint brings a foundation card back down when that frees a buried card", ()
   const { P, sixS, sevenH, fiveD } = foundationRescueTable();
   const context = ruleContext(P);
 
-  assert.equal(context.findHint(), null, "no single move makes progress");
+  assert.equal(context.findHints()[0], undefined, "no single move makes progress");
   const path = context.findProgressPath();
   assert.ok(path, "the deal must not be reported as lost");
   assert.deepEqual([...path.src], [sixS]);
@@ -512,7 +512,7 @@ test("hint brings a foundation card back down when that frees a buried card", ()
   // Follow it: the next hint uncovers the ace instead of undoing the move.
   context.undoStack = [{ f: P.f.map((pile) => pile.slice()) }];
   P.t[1].push(P.f[0].pop());
-  const next = context.findHint();
+  const next = context.findHints()[0];
   assert.deepEqual([...next.src], [fiveD]);
   assert.equal(next.dst, "t1");
   assert.equal(P.t[1][0], sevenH);
@@ -536,9 +536,9 @@ test("replacing a card that came down from a foundation is not progress", () => 
   const before = { f: P.f.map((pile) => pile.slice()) };
   P.f[0].pop();
 
-  assert.equal(context.findHint().dst, "f0", "a six that never went up is worth playing");
+  assert.equal(context.findHints()[0].dst, "f0", "a six that never went up is worth playing");
   context.undoStack = [before];
-  assert.equal(context.findHint(), null, "one that was already up is not");
+  assert.equal(context.findHints()[0], undefined, "one that was already up is not");
   assert.equal(context.findProgressPath(), null);
 });
 
@@ -597,16 +597,49 @@ test("hint prefers a reveal over a foundation play that could strand a card", ()
   };
   const context = ruleContext(P);
 
-  const reveal = context.findHint();
+  const reveal = context.findHints()[0];
   assert.deepEqual([...reveal.src].map((c) => c.id), [sevenH.id]);
   assert.equal(reveal.dst, "t2");
 
   // With no reveal available the risky foundation play is still offered, so
   // the deal never looks stuck when a legal advancing move exists.
   P.t[1] = [sevenH];
-  const risky = context.findHint();
+  const risky = context.findHints()[0];
   assert.deepEqual([...risky.src].map((c) => c.id), [fiveS.id]);
   assert.equal(risky.dst, "f0");
+});
+
+test("hint lists every useful move, best first, without repeating itself", () => {
+  const card = (id, faceUp = true) => ({
+    id, suit: Math.floor(id / 13), rank: (id % 13) + 1, faceUp,
+  });
+  const redSeven = card(19), blackEight = card(7), otherEight = card(46);
+  const king = card(12), wasteFour = card(29);
+  const P = {
+    stock: [], waste: [wasteFour], f: [[], [], [26, 27, 28].map((id) => card(id)), []],
+    t: [[card(51, false), redSeven], [blackEight], [otherEight], [card(50, false), king], [], [], [card(4)]],
+  };
+  const context = ruleContext(P);
+
+  assert.deepEqual(
+    Array.from(context.findHints(), ({ src, dst }) => [src[0].id, dst]),
+    [
+      [redSeven.id, "t1"], [redSeven.id, "t2"],
+      [king.id, "t4"],                          // one empty column, not both
+      [wasteFour.id, "f2"], [wasteFour.id, "t6"],
+    ],
+  );
+});
+
+test("tapping hint again steps on, wraps, and restarts when the table changes", () => {
+  let table = { t: 1 };
+  const context = vm.createContext({ serialize: () => table });
+  vm.runInContext(`let hintCycle = {table:"", index:0}; ${functionSource("nextHint")}`, context);
+  const tap = () => context.nextHint([{}, {}, {}]);
+
+  assert.deepEqual([tap(), tap(), tap(), tap(), tap()], [0, 1, 2, 0, 1]);
+  table = { t: 2 };
+  assert.equal(tap(), 0);
 });
 
 test("the end-game overlay can restart the same deal", () => {

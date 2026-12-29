@@ -548,3 +548,67 @@ for (const [from, to, deselected] of [
     expect(samples[0][0]).toBe("rgba(0, 0, 0, 0)");
   });
 }
+
+/** Replace the deal. Cards are [rank, suit] pairs; everything unnamed is left out of play. */
+async function setTable(page, { foundations, tableau }) {
+  await page.evaluate(({ foundations, tableau }) => {
+    const take = (rank, suit, faceUp = true) => {
+      const card = cards.find((c) => c.rank === rank && c.suit === suit);
+      card.faceUp = faceUp;
+      return card;
+    };
+    P.stock = []; P.waste = [];
+    P.f = foundations.map((height, suit) =>
+      Array.from({ length: height }, (_, i) => take(i + 1, suit)));
+    P.t = Array.from({ length: 7 }, (_, c) => (tableau[c] || []).map((args) => take(...args)));
+    const inPlay = new Set([...P.f, ...P.t].flat());
+    for (const c of cards) els.get(c.id).style.display = inPlay.has(c) ? "" : "none";
+    started = true; moves = 5; undoStack = [];
+    layout(); updateButtons();
+  }, { foundations, tableau });
+}
+
+test("hint and auto-move rescue a column using a foundation card", async ({ page }) => {
+  await boot(page);
+  // 5♦ covers the last hidden card, and only the 6♠ already played can hold it.
+  await setTable(page, {
+    foundations: [6, 5, 3, 0],
+    tableau: [[[1, 3, false], [5, 2]], [[7, 1]]],
+  });
+
+  await page.click("#btnHint");
+  await expect(page.locator("#overlay")).not.toHaveClass(/show/);
+  await expect(page.locator(".card.ghost")).toHaveAttribute("data-id", "5");
+
+  await page.locator('.card[data-id="5"]:not(.ghost)').click();
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => P.t[1].map((c) => c.id))).toEqual([19, 5]);
+
+  await page.click("#btnHint");
+  await expect(page.locator(".card.ghost")).toHaveAttribute("data-id", "30");
+});
+
+test("tapping hint steps through the moves without waiting, and playing clears it", async ({ page }) => {
+  await boot(page);
+  await setTable(page, {
+    foundations: [0, 0, 0, 0],
+    tableau: [[[13, 3, false], [7, 1]], [[8, 0]], [[8, 3]], [[12, 3, false], [10, 1]], [[11, 0]]],
+  });
+
+  const shown = async () => [
+    await page.locator("#toast").textContent(),
+    await page.locator(".card.ghost").evaluateAll((all) => all.map((g) => g.dataset.id)),
+  ];
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    await page.click("#btnHint");
+    seen.push(await shown());
+  }
+  expect(seen).toEqual([
+    ["Move 1 of 3", ["19"]], ["Move 2 of 3", ["19"]], ["Move 3 of 3", ["22"]], ["Move 1 of 3", ["19"]],
+  ]);
+
+  await page.locator('.card[data-id="22"]:not(.ghost)').click();
+  await expect(page.locator(".card.ghost")).toHaveCount(0);
+  await expect(page.locator(".move-source-hint")).toHaveCount(0);
+});

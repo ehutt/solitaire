@@ -22,7 +22,8 @@ for a native iOS build.
 - **Move counter & timer**, personal bests (fastest win, fewest moves), win rate
 - **Undo with a gentle cost** — your first undo each game is free; after that,
   each undo counts as a move (the move count never goes down)
-- **Hints** (`h`), space bar to draw, ⌘Z to undo
+- **Hints** (`h`): best move first, tap again to see the next one
+- **Keyboard play**: space bar to draw, ⌘Z to undo
 - **Auto-finish** — automatically clears the forced endgame when enabled
 - **Win celebration** — the classic trailing card cascade (an homage to the
   Windows original), painted on canvas, followed by a stats card

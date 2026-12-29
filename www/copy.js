@@ -135,6 +135,10 @@
     return onlyShuffles ? text.noUsefulMoves : text.noMoves;
   }
 
+  function hintPosition(position, total) {
+    return `Move ${position} of ${total}`;
+  }
+
   function winTitle(result) {
     if (result.dailyMilestone) return `${result.dailyMilestone}th win of the day!`;
     if (result.firstWinToday) return "First win of the day!";
@@ -171,6 +175,7 @@
     apply,
     dealMixText,
     stuckTitle,
+    hintPosition,
     winTitle,
     cardStyleToast,
     winCount,
