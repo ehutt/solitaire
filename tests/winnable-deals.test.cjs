@@ -33,7 +33,7 @@ test("settings expose a stepped Random to Winnable deal mix", () => {
     html,
     /id="dealMix" type="range" min="0" max="100" step="25" value="100"/,
   );
-  assert.match(html, /\.deal-mix\{width:min\(220px,46vw\)\}/);
+  assert.match(html, /--slider-width:min\(220px,46vw\)/);
   assert.deepEqual(Copy.dealMixText(50), { label: "50% winnable", summary: "50% verified, 50% random" });
   assert.match(
     html,

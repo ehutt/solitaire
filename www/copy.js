@@ -42,6 +42,7 @@
     shuffleSound: "Shuffle sound",
     shuffleSoundDescription: "Plays when a new deal starts.",
     muted: "Muted",
+    shuffleVolume: "Shuffle volume",
     haptics: "Haptics",
     hapticsDescription: "Vibration feedback for moves and wins",
     dealSection: "Deal",
@@ -131,6 +132,10 @@
     };
   }
 
+  function shuffleVolumeText(percent) {
+    return `${percent}% of your device volume`;
+  }
+
   function stuckTitle(onlyShuffles) {
     return onlyShuffles ? text.noUsefulMoves : text.noMoves;
   }
@@ -170,6 +175,7 @@
     winPhrases,
     apply,
     dealMixText,
+    shuffleVolumeText,
     stuckTitle,
     winTitle,
     cardStyleToast,
