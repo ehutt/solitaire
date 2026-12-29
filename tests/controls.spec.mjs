@@ -761,3 +761,14 @@ for (const [name, viewport] of [
       .toEqual([start + stock + 2, stock - 1, 1]);
   });
 }
+
+test("asking for the stock hint again keeps it glowing, then it fades", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => { findHints = () => []; stockPlayable = () => true; });
+  await page.click("#btnHint");
+  await page.waitForTimeout(300);
+  await page.click("#btnHint");
+  await page.waitForTimeout(300);
+  await expect(page.locator(".stock-hint")).toHaveCount(1, { timeout: 100 });
+  await expect(page.locator(".stock-hint")).toHaveCount(0);
+});

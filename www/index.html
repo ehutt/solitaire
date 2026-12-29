@@ -2784,11 +2784,10 @@ function hasKingForEmptyColumn(excludeCol){
 function pulseEl(el, className="hint"){
   if(!el) return;
   // Clear any prior pulse, force a reflow so the animation restarts, then
-  // re-add. Remove the class once it ends so it never lingers.
+  // re-add. Remove the class once it ends so it never lingers. Cancelling is
+  // not an end: that event arrives late, after a second tap's pulse has begun.
   el.classList.remove(className); void el.offsetWidth; el.classList.add(className);
-  const done = ()=>{ el.classList.remove(className); el.removeEventListener("animationend", done); el.removeEventListener("animationcancel", done); };
-  el.addEventListener("animationend", done);
-  el.addEventListener("animationcancel", done);
+  el.addEventListener("animationend", ()=>el.classList.remove(className), {once:true});
 }
 function pulseStock(){
   // Pulse the actual visible stock card with the same treatment used by every
