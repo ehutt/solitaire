@@ -11,6 +11,7 @@
     game: "patience.v1.game",
     stats: "patience.v1.stats",
     settings: "patience.v1.settings",
+    winPhrases: "patience.v1.winPhrases",
   });
 
   function report(logger, level, message, error) {
