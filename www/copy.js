@@ -43,6 +43,8 @@
     shuffleSoundDescription: "Plays when a new deal starts.",
     muted: "Muted",
     shuffleVolume: "Shuffle volume",
+    playInSilentMode: "Play in silent mode",
+    playInSilentModeDescription: "Hear the shuffle even when your device is silenced",
     haptics: "Haptics",
     hapticsDescription: "Vibration feedback for moves and wins",
     dealSection: "Deal",

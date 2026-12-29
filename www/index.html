@@ -787,6 +787,7 @@
   .settings-section-label:first-of-type{margin-top:2px}
   .seg{display:flex;flex:none;background:rgba(0,0,0,.3);border-radius:10px;padding:3px;gap:2px}
   .seg button{min-height:36px;padding:7px 15px;border:none;border-radius:8px;background:transparent;font-size:var(--type-seg)}
+  .seg button:disabled{opacity:.4}
   .seg button.on{background:var(--seg-on-surface);color:var(--seg-on-ink)}
   #sheet .seg{
     background:transparent;border:1px solid var(--rule);border-radius:var(--settings-pill-radius);padding:2px;gap:1px;
@@ -1655,6 +1656,13 @@
         aria-label="Shuffle volume" aria-valuetext="50% of your device volume">
     </div>
   </div>
+  <div class="row" id="rowSilentMode">
+    <div data-copy-prefix="playInSilentMode"><span class="sub2" data-copy="playInSilentModeDescription"></span></div>
+    <div class="seg">
+      <button id="segSilentOn" data-copy="on"></button>
+      <button id="segSilentOff" data-copy="off"></button>
+    </div>
+  </div>
   <div class="row" id="rowHaptics">
     <div data-copy-prefix="haptics"><span class="sub2" data-copy="hapticsDescription"></span></div>
     <div class="seg">
@@ -1767,6 +1775,9 @@ try{
     .then(data=>shuffleContext.decodeAudioData(data));
   shuffleBuffer.catch(()=>{});
 }catch(e){ shuffleContext = null; /* audio is optional */ }
+// Web audio always follows the iPhone's silent mode, so "Play in silent mode"
+// hands the recording to a small native player. Absent on the web.
+const NativeShuffle = window.Capacitor?.Plugins?.ShuffleSound;
 function stopShuffleSound(){
   shuffleRequest++; // also abandons a request still waiting to start
   const source = shuffleSource;
@@ -1774,9 +1785,15 @@ function stopShuffleSound(){
   if(source) source.stop();
 }
 function playShuffleSound(){
-  if(settings.sound === false || !shuffleContext) return;
+  if(settings.sound === false) return;
   try{
     stopShuffleSound();
+    if(NativeShuffle && settings.playInSilentMode){
+      shuffleContext?.suspend().catch(()=>{}); // the web engine is not needed
+      NativeShuffle.play({ volume: settings.soundVolume / 100 }).catch(()=>{});
+      return;
+    }
+    if(!shuffleContext) return;
     const request = shuffleRequest, requestedAt = performance.now();
     // resume() has to be called inside the tap itself, not after the decode.
     Promise.all([shuffleBuffer, shuffleContext.resume()]).then(([buffer])=>{
@@ -1802,10 +1819,18 @@ function playShuffleSound(){
 function setSound(enabled){
   settings.sound = enabled;
   saveJSON(KEY_SET,settings);
-  if(!enabled && shuffleContext){
+  if(!enabled){
     stopShuffleSound();
-    shuffleContext.suspend().catch(()=>{});
+    shuffleContext?.suspend().catch(()=>{});
+    NativeShuffle?.stop().catch(()=>{});
   }
+  refreshSheet();
+}
+function setPlayInSilentMode(enabled){
+  settings.playInSilentMode = enabled;
+  saveJSON(KEY_SET,settings);
+  if(enabled) playShuffleSound(); // confirm it is audible on a silenced phone
+  else NativeShuffle?.stop().catch(()=>{});
   refreshSheet();
 }
 
@@ -3511,6 +3536,8 @@ $("dealMix").onchange = ()=>{
   updateDealMix();
   toast(Copy.nextDealToast(dealMixText(settings.winnablePercent).label));
 };
+$("segSilentOn").onclick = ()=>setPlayInSilentMode(true);
+$("segSilentOff").onclick = ()=>setPlayInSilentMode(false);
 function updateSoundVolume(){
   const summary = Copy.shuffleVolumeText(settings.soundVolume);
   $("soundVolume").value = settings.soundVolume;
@@ -3635,6 +3662,9 @@ function refreshSheet(){
   setSeg("segAutoOff", settings.autoComplete === false);
   setSeg("segSoundOn", settings.sound !== false);
   setSeg("segSoundOff", settings.sound === false);
+  setSeg("segSilentOn", settings.playInSilentMode);
+  setSeg("segSilentOff", !settings.playInSilentMode);
+  $("segSilentOn").disabled = $("segSilentOff").disabled = settings.sound === false;
   setSeg("segHapticsOn", settings.haptics !== false);
   setSeg("segHapticsOff", settings.haptics === false);
   setSeg("segCardsOriginal", settings.cardStyle === "original");
@@ -3704,6 +3734,7 @@ window.addEventListener("orientationchange",()=>{
 });
 
 /* ================= boot ================= */
+if(!NativeShuffle) $("rowSilentMode").style.display = "none";
 if(!hapticsAvailable()) $("rowHaptics").style.display = "none";
 if(!tryResume()) newGame();
 updateHUD();

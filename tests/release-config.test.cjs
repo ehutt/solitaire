@@ -39,10 +39,23 @@ test("the native wrapper adopts the required UIKit scene lifecycle", () => {
   assert.match(info, /<key>UISceneDelegateClassName<\/key>\s*<string>\$\(PRODUCT_MODULE_NAME\)\.SceneDelegate<\/string>/);
   assert.match(sceneDelegate, /class SceneDelegate: UIResponder, UIWindowSceneDelegate/);
   assert.match(sceneDelegate, /window = UIWindow\(windowScene: windowScene\)/);
-  assert.match(sceneDelegate, /window\?\.rootViewController = CAPBridgeViewController\(\)/);
+  assert.match(sceneDelegate, /window\?\.rootViewController = MainViewController\(\)/);
+  assert.match(sceneDelegate, /class MainViewController: CAPBridgeViewController/);
   assert.match(sceneDelegate, /window\?\.makeKeyAndVisible\(\)/);
   assert.match(sceneDelegate, /SceneDelegateProxy\.shared\.scene/);
   assert.match(read("ios/App/App/AppDelegate.swift"), /configurationForConnecting connectingSceneSession/);
+});
+
+test("the silent-mode player is registered, mixes with other apps, and finds its recording", () => {
+  const plugin = read("ios/App/App/ShuffleSoundPlugin.swift");
+
+  assert.match(read("ios/App/App.xcodeproj/project.pbxproj"), /ShuffleSoundPlugin\.swift in Sources \*\/,/);
+  assert.match(read("ios/App/App/SceneDelegate.swift"), /registerPluginInstance\(ShuffleSoundPlugin\(\)\)/);
+  assert.match(read("www/index.html"), /Plugins\?\.ShuffleSound;/);
+  assert.match(plugin, /jsName = "ShuffleSound"/);
+  assert.match(plugin, /setCategory\(\.playback, options: \.mixWithOthers\)/);
+  assert.match(plugin, /"card-shuffle", withExtension: "mp3", subdirectory: "public\/assets\/audio"/);
+  assert.ok(fs.existsSync(path.join(root, "www/assets/audio/card-shuffle.mp3")));
 });
 
 test("CI enforces Apple's current submission SDK and a reproducible Capacitor sync", () => {

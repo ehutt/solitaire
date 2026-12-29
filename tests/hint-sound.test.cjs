@@ -339,6 +339,7 @@ function shuffleAudioContext(settings) {
   let now = 0;
   const context = {
     settings,
+    NativeShuffle: undefined,
     SHUFFLE_LATE_MS: 1000,
     performance: { now: () => now },
     shuffleBuffer: Promise.resolve("recording"),
@@ -418,6 +419,7 @@ test("sound setting persists and mute stops the active recording", () => {
     saveJSON: (key, value) => saved.push([key, { ...value }]),
     stopShuffleSound: () => stops++,
     shuffleContext: { suspend: () => { suspends++; return Promise.resolve(); } },
+    NativeShuffle: undefined,
     refreshSheet: () => refreshed++,
   };
   const setSound = loadFunction("setSound", context);

@@ -59,6 +59,7 @@ function defaultSettings() {
     autoComplete: true,
     sound: true,
     soundVolume: 50,
+    playInSilentMode: false,
     haptics: true,
     cardStyle: "crehore",
   };
@@ -254,6 +255,7 @@ test("legacy settings migrate to a complete versioned value", () => {
     autoComplete: true,
     sound: true,
     soundVolume: 50,
+    playInSilentMode: false,
     haptics: true,
     cardStyle: "crehore",
   });
