@@ -408,6 +408,8 @@ function ruleContext(P) {
     isRed: (s) => s === 1 || s === 2,
     topOf: (arr) => arr[arr.length - 1],
     SolitaireRules,
+    heldCards: new Set(),
+    undoStack: [],
   };
   vm.createContext(context);
   for (const line of ["PROGRESS_DEPTH", "PROGRESS_NODES"]) {
@@ -416,9 +418,9 @@ function ruleContext(P) {
     vm.runInContext(source[0], context);
   }
   for (const name of [
-    "canFound", "canSafelyAutoFound", "canTab", "findAnyMove", "findHint",
-    "hasKingForEmptyColumn",
-    "snapshotTableau", "simAccepts", "simKey", "simMoves", "simApply",
+    "canFound", "canSafelyAutoFound", "scoredHeights", "canTab", "findAnyMove", "findHint",
+    "hasKingForEmptyColumn", "reachableDrawThreeCards", "safeAutoMoveCandidate",
+    "snapshotTable", "simAccepts", "simPlayable", "simKey", "simMoves", "simApply",
     "simProgress", "findProgressPath",
   ]) {
     vm.runInContext(functionSource(name), context);
@@ -477,6 +479,101 @@ test("hint searches several plies for a line that reaches real progress", () => 
   assert.deepEqual(path.src, [sevenD]);
   assert.equal(path.dst, "t2");
   assert.equal(path.depth, 2);
+});
+
+// The reported position: 5♦ covers a face-down ace and its only home is the 6♠
+// already on the foundation. A red seven is waiting to take that six.
+function foundationRescueTable() {
+  const card = (id, faceUp = true) => ({
+    id, suit: Math.floor(id / 13), rank: (id % 13) + 1, faceUp,
+  });
+  const upTo = (suit, rank) => Array.from({ length: rank }, (_, i) => card(suit * 13 + i));
+  const sixS = card(5), sevenH = card(19), fiveD = card(30), hiddenAce = card(39, false);
+  return {
+    P: {
+      stock: [], waste: [], f: [[...upTo(0, 5), sixS], upTo(1, 5), upTo(2, 3), []],
+      t: [[hiddenAce, fiveD], [sevenH], [], [], [], [], []],
+    },
+    sixS, sevenH, fiveD,
+  };
+}
+
+test("hint brings a foundation card back down when that frees a buried card", () => {
+  const { P, sixS, sevenH, fiveD } = foundationRescueTable();
+  const context = ruleContext(P);
+
+  assert.equal(context.findHint(), null, "no single move makes progress");
+  const path = context.findProgressPath();
+  assert.ok(path, "the deal must not be reported as lost");
+  assert.deepEqual([...path.src], [sixS]);
+  assert.equal(path.dst, "t1");
+  assert.equal(path.depth, 2);
+
+  // Follow it: the next hint uncovers the ace instead of undoing the move.
+  context.undoStack = [{ f: P.f.map((pile) => pile.slice()) }];
+  P.t[1].push(P.f[0].pop());
+  const next = context.findHint();
+  assert.deepEqual([...next.src], [fiveD]);
+  assert.equal(next.dst, "t1");
+  assert.equal(P.t[1][0], sevenH);
+});
+
+test("hint brings a foundation card down to give a stock card a home", () => {
+  const { P, sixS, fiveD } = foundationRescueTable();
+  P.t[0] = [];
+  P.stock = [fiveD];
+  const context = ruleContext(P);
+
+  const path = context.findProgressPath();
+  assert.deepEqual([...path.src], [sixS]);
+  assert.equal(path.dst, "t1");
+});
+
+test("replacing a card that came down from a foundation is not progress", () => {
+  const { P } = foundationRescueTable();
+  const context = ruleContext(P);
+  P.t = [[], [P.t[1][0], P.f[0].at(-1)], [], [], [], [], []];
+  const before = { f: P.f.map((pile) => pile.slice()) };
+  P.f[0].pop();
+
+  assert.equal(context.findHint().dst, "f0", "a six that never went up is worth playing");
+  context.undoStack = [before];
+  assert.equal(context.findHint(), null, "one that was already up is not");
+  assert.equal(context.findProgressPath(), null);
+});
+
+test("hint still finishes the game when the last card has been up before", () => {
+  const { P } = foundationRescueTable();
+  P.f = [0, 1, 2, 3].map((suit) =>
+    Array.from({ length: 13 }, (_, i) => ({ id: suit * 13 + i, suit, rank: i + 1, faceUp: true })));
+  const context = ruleContext(P);
+  context.undoStack = [{ f: P.f.map((pile) => pile.slice()) }];
+  P.t = [[P.f[2].pop()], [], [], [], [], [], []];
+
+  assert.equal(context.findProgressPath().dst, "f2");
+});
+
+test("auto-move does not send a card the player took back straight up", () => {
+  const { P, sixS } = foundationRescueTable();
+  for (const rank of [4, 5]) P.f[2].push({ id: 25 + rank, suit: 2, rank, faceUp: true });
+  P.t = [[], [{ id: 19, suit: 1, rank: 7, faceUp: true }, P.f[0].pop()], [], [], [], [], []];
+  const context = ruleContext(P);
+  assert.equal(context.safeAutoMoveCandidate().card, sixS, "normally it would auto-move");
+
+  context.heldCards.add(sixS);
+  assert.equal(context.safeAutoMoveCandidate(), null);
+});
+
+test("moving cards tracks which foundation cards the player took back", () => {
+  const { P, sixS, fiveD } = foundationRescueTable();
+  const context = ruleContext(P);
+  Object.assign(context, { pushUndo() {}, haptic() {}, afterMove() {} });
+  vm.runInContext(functionSource("locate") + functionSource("moveStack"), context);
+
+  context.moveStack([sixS], "t", 1);
+  assert.ok(context.heldCards.has(sixS), "held while nothing is built on it");
+  context.moveStack([fiveD], "t", 1);
+  assert.equal(context.heldCards.size, 0, "released once it has done its job");
 });
 
 test("hint never offers a shuffle for its own sake", () => {

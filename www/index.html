@@ -1733,6 +1733,9 @@ let moves = 0, elapsed = 0, started = false, won = false, autoRunning = false;
 let autoCascading = false;
 let undos = 0; // first undo each game is free; the rest count as a move
 let hintUsed = false, gameVariant = null;
+// Cards the player took back off a foundation and has not built on yet. Until
+// then auto-move must not send them straight back up.
+let heldCards = new Set();
 let timerId = null, midnightTimer = null, autoPlayTimer = null, winDialogTimer = null;
 
 /* Sound — a short CC0 recording. Fresh deals always attempt playback; browser
@@ -1882,7 +1885,7 @@ function newGame(order){
   while(k<52) P.stock.push(cards[k++]);
   moves=0; elapsed=0; started=false; won=false; autoRunning=false; autoCascading=false; undos=0;
   hintUsed=false; gameVariant=null;
-  undoStack = [];
+  undoStack = []; heldCards = new Set();
   stopTimer();
   buildDOM();
   dealAnimation();
@@ -2227,6 +2230,12 @@ function canFound(card){
 function canSafelyAutoFound(card){
   return SolitaireRules.canSafelyAutoFound(P.f,card);
 }
+// How high each suit has been built at any point in this game. Replacing a card
+// that came down from a foundation gains no ground, so Hint only counts plays
+// above this mark; otherwise it could walk the same cards down and up forever.
+function scoredHeights(){
+  return P.f.map((pile,s)=>undoStack.reduce((high,state)=>Math.max(high,state.f[s].length),pile.length));
+}
 function canTab(card, col){
   return SolitaireRules.canTableau(P.t,card,col);
 }
@@ -2258,6 +2267,7 @@ function undo(){
   cancelAutoPlay();
   const keepMoves = moves;               // undo never lowers the move count
   restore(undoStack.pop());
+  heldCards = new Set([...heldCards].filter(card=>P.t.some(pile=>pile.includes(card))));
   moves = keepMoves + (undos>0 ? 1 : 0); // first undo is free, then +1 move each
   undos++;
   layout(); updateHUD(); updateButtons(); saveGame();
@@ -2284,6 +2294,9 @@ function moveStack(stack, destKind, destIdx){
   loc.arr.splice(loc.i, stack.length);
   if(loc.k==="t" && loc.arr.length && !topOf(loc.arr).faceUp) topOf(loc.arr).faceUp = true;
   const dest = destKind==="f" ? P.f[destIdx] : P.t[destIdx];
+  heldCards.delete(topOf(dest));         // built on, so it has done its job
+  if(loc.k==="f") heldCards.add(stack[0]);
+  else if(destKind==="f") heldCards.delete(stack[0]);
   dest.push(...stack);
   haptic(destKind==="f" ? "MEDIUM" : "LIGHT"); // firmer tap when a card scores
   afterMove();
@@ -2419,12 +2432,14 @@ window.addEventListener("pointercancel", ()=>{
 /* ================= hint ================= */
 function findHint(){
   const wTop = topOf(P.waste);
+  const scored = scoredHeights();
+  const gains = card => card.rank>scored[card.suit];
   // Foundation plays come first, but only the ones that cannot strand a card
   // the tableau still needs — the same test autoplay applies. Sending a card
   // up too early is the classic way a winnable deal is lost, so the risky
   // ones wait below the reveals rather than leading the recommendation.
   if(wTop && canSafelyAutoFound(wTop)) return {src:[wTop], dst:"f"+wTop.suit};
-  for(let c=0;c<7;c++){ const t=topOf(P.t[c]); if(t && t.faceUp && canSafelyAutoFound(t)) return {src:[t], dst:"f"+t.suit} }
+  for(let c=0;c<7;c++){ const t=topOf(P.t[c]); if(t && t.faceUp && gains(t) && canSafelyAutoFound(t)) return {src:[t], dst:"f"+t.suit} }
   // useful tableau runs
   for(let c=0;c<7;c++){
     const pile = P.t[c];
@@ -2444,7 +2459,7 @@ function findHint(){
   // The foundation plays held back above. Still progress, so they keep the
   // deal off the out-of-moves dialog; they just are not the first advice.
   if(wTop && canFound(wTop)) return {src:[wTop], dst:"f"+wTop.suit};
-  for(let c=0;c<7;c++){ const t=topOf(P.t[c]); if(t && t.faceUp && canFound(t)) return {src:[t], dst:"f"+t.suit} }
+  for(let c=0;c<7;c++){ const t=topOf(P.t[c]); if(t && t.faceUp && gains(t) && canFound(t)) return {src:[t], dst:"f"+t.suit} }
   if(wTop) for(let c=0;c<7;c++) if(canTab(wTop,c)) return {src:[wTop], dst:"t"+c};
   if(P.stock.length || P.waste.length) return {src:[], dst:"stock"};
   return null;
@@ -2478,96 +2493,117 @@ function findAnyMove(){
     if(canFound(wTop)) return {src:[wTop], dst:"f"+wTop.suit};
     for(let d=0;d<7;d++) if(canTab(wTop,d)) return {src:[wTop], dst:"t"+d};
   }
+  for(const pile of P.f){
+    const top = topOf(pile);
+    if(top) for(let d=0;d<7;d++) if(canTab(top,d)) return {src:[top], dst:"t"+d};
+  }
   return null;
 }
-/* --- bounded lookahead for positions where every single move is a shuffle ---
-A table whose only immediate moves are sideways relocations is not necessarily
-dead: two or three relocations in a row can expose a face-down card, open a
-usable column, or free a card for a foundation when no single move can. The
-search below explores those lines over the tableau alone (stock draws are
-handled separately, foundation plays are the goal rather than a step) and
+/* --- bounded lookahead for positions where no single move helps ---
+Such a table is not necessarily dead: a few relocations in a row can expose a
+face-down card, open a usable column, or free a card for a foundation when no
+single move can. The top card of a foundation is in play too, and bringing one
+back down is sometimes the only way to give a buried column somewhere to go.
+The search below explores those lines (stock draws are handled separately) and
 returns the FIRST move of the shortest line that actually reaches progress.
 So a hint is either a move that advances the game or the honest report that
 none exists — never a shuffle offered for its own sake. */
-const PROGRESS_DEPTH = 5;      // plies of shuffling to look through
-const PROGRESS_NODES = 4000;   // hard ceiling so a hint always returns fast
-// Piles as {hidden, up}: face-down cards are opaque, so revealing one is a
+const PROGRESS_DEPTH = 6;       // plies of shuffling to look through
+const PROGRESS_NODES = 20000;   // hard ceiling so a hint always returns fast
+// Columns as {hidden, up}: face-down cards are opaque, so revealing one is a
 // goal and never something the simulation has to model the value of.
-function snapshotTableau(){
-  return P.t.map(pile=>{
-    const fi = pile.findIndex(c=>c.faceUp);
-    return fi<0 ? {hidden:pile.length, up:[]} : {hidden:fi, up:pile.slice(fi)};
-  });
+// Foundations are heights; their cards are always ace through that rank.
+function snapshotTable(){
+  return {
+    cols: P.t.map(pile=>{
+      const fi = pile.findIndex(c=>c.faceUp);
+      return fi<0 ? {hidden:pile.length, up:[]} : {hidden:fi, up:pile.slice(fi)};
+    }),
+    f: P.f.map(pile=>pile.length)
+  };
 }
 function simAccepts(state, col, card){
-  const pile = state[col];
+  const pile = state.cols[col];
   if(!pile.up.length) return !pile.hidden && card.rank===13;
-  const top = pile.up[pile.up.length-1];
+  const top = topOf(pile.up);
   return isRed(top.suit)!==isRed(card.suit) && top.rank===card.rank+1;
 }
+function simPlayable(state, card){
+  if(card.rank===state.f[card.suit]+1) return true;
+  for(let c=0;c<7;c++) if(simAccepts(state,c,card)) return true;
+  return false;
+}
 function simKey(state){
-  return state.map(p=>p.hidden+":"+p.up.map(c=>c.id).join(".")).join("|");
+  // Foundation heights follow from which cards are on the columns.
+  return state.cols.map(p=>p.hidden+":"+p.up.map(c=>c.id).join(".")).join("|");
 }
 function simMoves(state){
   const out = [];
   for(let c=0;c<7;c++){
-    const up = state[c].up;
+    const up = state.cols[c].up;
     for(let i=0;i<up.length;i++){
       for(let d=0;d<7;d++){
         if(d===c || !simAccepts(state,d,up[i])) continue;
         // Sliding a whole exposed column into an empty one only relocates it.
-        if(i===0 && !state[c].hidden && !state[d].up.length) continue;
-        out.push({from:c, i, to:d});
+        if(i===0 && !state.cols[c].hidden && !state.cols[d].up.length) continue;
+        out.push({src:up.slice(i), from:"t"+c, dst:"t"+d});
       }
     }
+    const top = topOf(up);
+    if(top && top.rank===state.f[top.suit]+1) out.push({src:[top], from:"t"+c, dst:"f"+top.suit});
+  }
+  // Last, so a line that leaves the foundations alone wins a tie.
+  for(let s=0;s<4;s++){
+    const top = P.f[s][state.f[s]-1];
+    if(!top) continue;
+    for(let d=0;d<7;d++) if(simAccepts(state,d,top)) out.push({src:[top], from:"f"+s, dst:"t"+d});
   }
   return out;
 }
 function simApply(state, mv){
-  const next = state.map(p=>({hidden:p.hidden, up:p.up.slice()}));
-  next[mv.to].up.push(...next[mv.from].up.splice(mv.i));
+  const next = {cols:state.cols.map(p=>({hidden:p.hidden, up:p.up.slice()})), f:state.f.slice()};
+  if(mv.from[0]==="f") next.f[+mv.from.slice(1)]--;
+  else next.cols[+mv.from.slice(1)].up.splice(-mv.src.length);
+  if(mv.dst[0]==="f") next.f[+mv.dst.slice(1)]++;
+  else next.cols[+mv.dst.slice(1)].up.push(...mv.src);
   return next;
 }
 // Progress = uncovering a face-down card, opening a column a king can use, or
-// putting a card within reach of a foundation / of the waste's top card.
-function simProgress(state, mv, wastePlayableAtStart){
-  if(mv.i===0 && state[mv.from].hidden) return true;              // reveals
-  if(mv.i===0 && hasKingForEmptyColumn(mv.from)) return true;     // usable space
-  const next = simApply(state, mv);
-  for(const pile of next){
-    const top = pile.up[pile.up.length-1];
-    if(top && canFound(top)) return true;
+// putting a new card within reach of a foundation or a stock card within reach
+// of the table, or winning outright. Only foundation plays above `goals.scored`
+// count; see scoredHeights.
+function simProgress(state, mv, next, goals){
+  if(next.f.every(height=>height===13)) return true;
+  if(mv.from[0]==="t"){
+    const col = +mv.from.slice(1);
+    if(!next.cols[col].up.length &&
+       (state.cols[col].hidden || hasKingForEmptyColumn(col))) return true;
   }
-  const wTop = topOf(P.waste);
-  if(wTop && !wastePlayableAtStart){
-    for(let c=0;c<7;c++) if(simAccepts(next,c,wTop)) return true;
+  for(const pile of next.cols){
+    const top = topOf(pile.up);
+    if(top && top.rank>goals.scored[top.suit] && top.rank===next.f[top.suit]+1) return true;
   }
-  return false;
+  return goals.stock.some(card=>simPlayable(next,card));
 }
 function findProgressPath(){
-  const start = snapshotTableau();
-  const wTop = topOf(P.waste);
-  let wastePlayableAtStart = false;
-  if(wTop) for(let c=0;c<7;c++) if(simAccepts(start,c,wTop)) wastePlayableAtStart = true;
+  const start = snapshotTable();
+  const pool = settings.draw3 ? reachableDrawThreeCards() : P.stock.concat(P.waste);
+  const goals = {scored:scoredHeights(), stock:pool.filter(card=>!simPlayable(start,card))};
   const seen = new Set([simKey(start)]);
-  let frontier = [{state:start, first:null, depth:0}];
+  let frontier = [{state:start, first:null}];
   let nodes = 0;
-  for(let depth=0; depth<PROGRESS_DEPTH && frontier.length; depth++){
+  for(let depth=1; depth<=PROGRESS_DEPTH && frontier.length; depth++){
     const nextFrontier = [];
     for(const node of frontier){
       for(const mv of simMoves(node.state)){
         if(++nodes > PROGRESS_NODES) return null;
         const first = node.first || mv;
-        if(simProgress(node.state, mv, wastePlayableAtStart)){
-          const pile = P.t[first.from];
-          const idx = start[first.from].hidden + first.i;
-          return {src:pile.slice(idx), dst:"t"+first.to, depth:node.depth+1};
-        }
         const child = simApply(node.state, mv);
+        if(simProgress(node.state, mv, child, goals)) return {src:first.src, dst:first.dst, depth};
         const key = simKey(child);
         if(seen.has(key)) continue;
         seen.add(key);
-        nextFrontier.push({state:child, first, depth:node.depth+1});
+        nextFrontier.push({state:child, first});
       }
     }
     frontier = nextFrontier;
@@ -2682,24 +2718,24 @@ function hint(){
   const h = findHint();
   if(h && h.src.length){ ghostMove(h); return }         // best move → ghost preview
   const helps = stockPlayable();
-  if((P.stock.length || P.waste.length) && helps){
-    if(settings.draw3 && !stockPlayable(reachableDrawThreeCards())){
-      showDrawOneOffer();
+  if(helps){
+    if(!settings.draw3 || stockPlayable(reachableDrawThreeCards())){
+      pulseStock();
+      toast(P.stock.length ? Copy.text.drawFromStock : Copy.text.recycleStock);
       return;
     }
-    pulseStock();
-    toast(P.stock.length ? Copy.text.drawFromStock : Copy.text.recycleStock);
-    return;
   }
-  // No single move helps and the stock is spent. Search a few plies of
-  // shuffling for a line that does reach something — a reveal, a usable
-  // column, a card freed for a foundation — and hint the first move of it.
+  // No single move helps and neither does the stock. Search a few plies for a
+  // line that does reach something — a reveal, a usable column, a card freed
+  // for a foundation — and hint the first move of it.
   const path = findProgressPath();
   if(path){
     ghostMove(path);
     if(path.depth>1) toast(Copy.text.tryThisFirst);
     return;
   }
+  // helps + draw three: a playable card exists, but only draw one reaches it.
+  if(helps){ showDrawOneOffer(); return }
   showStuck();
 }
 function configureDialog(mode,actions){
@@ -2764,7 +2800,7 @@ function cancelAutoPlay(){
 function safeAutoMoveCandidate(){
   for(let c=0;c<7;c++){
     const card = topOf(P.t[c]);
-    if(card && card.faceUp && canSafelyAutoFound(card)) return {card,pile:P.t[c]};
+    if(card && card.faceUp && !heldCards.has(card) && canSafelyAutoFound(card)) return {card,pile:P.t[c]};
   }
   const waste = topOf(P.waste);
   if(waste && canSafelyAutoFound(waste)) return {card:waste,pile:P.waste};
