@@ -122,13 +122,14 @@ test("card artwork is decoded with the card, and only the visible side is painte
 });
 
 test("the launch screen stays up until the table is finished", async ({ page }) => {
-  // Keep artwork out of the browser's cache while the saved game is set up, or
-  // the reload below may never ask for it. WebKit can reuse a decoded image.
-  const ART = "**/crehore-1820/cards/*.webp";
-  await page.route(ART, (route) => route.abort());
   await open(page, "crehore");
   await page.evaluate(() => { draw(); stopTimer(); elapsed = 0; saveGame() });
   await page.addInitScript(() => {
+    // Hold artwork at the decode the app waits on. Delaying the requests instead
+    // is unreliable: a browser may answer them from its own cache.
+    const decode = HTMLImageElement.prototype.decode;
+    const gate = new Promise((open) => { window.finishArtwork_ = open });
+    HTMLImageElement.prototype.decode = function () { return gate.then(() => decode.call(this)) };
     window.hides_ = [];
     window.Capacitor = { Plugins: { SplashScreen: { hide: async () => {
       window.hides_.push({
@@ -136,24 +137,18 @@ test("the launch screen stays up until the table is finished", async ({ page }) 
           .filter((img) => img.getClientRects().length)
           .every((img) => img.complete && img.naturalWidth > 0),
         fonts: document.fonts.status,
-        clock: timerId === null && elapsed === 0,
+        clock: elapsed === 0,
         placed: board.clientWidth === G.bw && board.clientHeight === G.bh
       });
     } } } };
   });
-  // Artwork that arrives late must hold the launch screen, not be revealed by it.
-  let released = false;
-  await page.unroute(ART);
-  await page.route(ART, async (route) => {
-    await new Promise((done) => setTimeout(done, 900));
-    released = true;
-    await route.continue();
-  });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => hides_.length)).toBe(0);
+  await page.reload();
+  // Longer than every other wait in tableSettled(), so only artwork is left.
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => ({ hides: hides_.length, ticking: timerId !== null })))
+    .toEqual({ hides: 0, ticking: false });
+  await page.evaluate(() => finishArtwork_());
   await page.waitForFunction(() => hides_.length > 0);
-  expect(released).toBe(true);
   expect(await page.evaluate(() => hides_)).toEqual([{ art: true, fonts: "loaded", clock: true, placed: true }]);
   await page.waitForFunction(() => timerId !== null);
 });
