@@ -548,3 +548,29 @@ for (const [from, to, deselected] of [
     expect(samples[0][0]).toBe("rgba(0, 0, 0, 0)");
   });
 }
+
+test("shuffle volume defaults to half, previews on release, and persists", async ({ page }) => {
+  await boot(page);
+  await page.click("#btnMenu");
+  const slider = page.locator("#soundVolume");
+  await expect(slider).toHaveValue("50");
+  await expect(page.locator("#soundVolumeSummary")).toHaveText("50% of your device volume");
+
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#soundVolumeSummary")).toHaveText("55% of your device volume");
+  await expect.poll(() => page.evaluate(() => shuffleGain.gain.value)).toBeCloseTo(0.55);
+  // The hardware goes idle again once the preview ends.
+  await expect.poll(() => page.evaluate(() => shuffleContext.state)).toBe("suspended");
+
+  // Muting mid-shuffle stops the hardware too.
+  await page.evaluate(() => playShuffleSound());
+  await expect.poll(() => page.evaluate(() => shuffleContext.state)).toBe("running");
+  await page.click("#segSoundOff");
+  await expect.poll(() => page.evaluate(() => shuffleContext.state)).toBe("suspended");
+  await expect(slider).toBeDisabled();
+  await page.reload();
+  await page.click("#btnMenu");
+  await expect(slider).toHaveValue("55");
+  await expect(slider).toBeDisabled();
+});

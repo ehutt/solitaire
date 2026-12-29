@@ -333,40 +333,91 @@ test("fresh games always play the shuffle sound, but restarts stay silent", () =
   assert.deepEqual(events.slice(0, 2), ["sound", "shuffle"], "sound starts on the tap before deal setup");
 });
 
-test("recorded shuffle restarts when enabled and stays silent when muted", () => {
-  let pauses = 0;
-  let plays = 0;
+function shuffleAudioContext(settings) {
+  const log = [];
+  const wires = [];
+  let now = 0;
   const context = {
-    settings: { sound: true },
-    shuffleAudio: {
-      currentTime: 9,
-      pause: () => pauses++,
-      play: () => {
-        plays++;
-        return { catch() {} };
-      },
+    settings,
+    SHUFFLE_LATE_MS: 1000,
+    performance: { now: () => now },
+    shuffleBuffer: Promise.resolve("recording"),
+    shuffleGain: { gain: { value: 1 } },
+    shuffleSource: null,
+    shuffleRequest: 0,
+    shuffleContext: {
+      resume: () => { log.push("resume"); return Promise.resolve(); },
+      suspend: () => { log.push("suspend"); return Promise.resolve(); },
+      createBufferSource: () => ({
+        connect: (node) => wires.push(node),
+        start: () => log.push("start"),
+        stop: () => log.push("stop"),
+      }),
     },
   };
-  const playShuffleSound = loadFunction("playShuffleSound", context);
+  context.stopShuffleSound = loadFunction("stopShuffleSound", context);
+  const play = loadFunction("playShuffleSound", context);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  return { context, log, wires, play, settle, advance: (ms) => { now += ms; } };
+}
 
-  playShuffleSound();
-  context.settings.sound = false;
-  playShuffleSound();
+test("shuffle plays at the chosen share of device volume and restarts cleanly", async () => {
+  const { context, log, wires, play, settle } = shuffleAudioContext({ sound: true, soundVolume: 50 });
 
-  assert.equal(pauses, 1);
-  assert.equal(plays, 1);
-  assert.equal(context.shuffleAudio.currentTime, 0);
+  play();
+  assert.deepEqual(log, ["resume"], "audio is unlocked inside the tap");
+  await settle();
+  assert.equal(context.shuffleGain.gain.value, 0.5);
+  assert.equal(wires.at(-1), context.shuffleGain, "the recording plays through the volume control");
+
+  context.settings.soundVolume = 20;
+  play();
+  await settle();
+  assert.equal(context.shuffleGain.gain.value, 0.2);
+  assert.deepEqual(log, ["resume", "start", "stop", "resume", "start"]);
+
+  context.shuffleSource.onended();
+  assert.equal(log.at(-1), "suspend");
+});
+
+test("muted, superseded and late shuffles never start", async () => {
+  const { context, log, play, settle, advance } = shuffleAudioContext({ sound: false, soundVolume: 50 });
+
+  play();
+  await settle();
+  assert.deepEqual(log, []);
+
+  context.settings.sound = true;
+  play();
+  play();
+  await settle();
+  assert.equal(log.filter((entry) => entry === "start").length, 1);
+
+  log.length = 0;
+  play();
+  advance(5000);
+  await settle();
+  assert.equal(log.includes("start"), false);
+  assert.equal(log.at(-1), "suspend");
+
+  log.length = 0;
+  context.shuffleBuffer = Promise.reject(new Error("offline"));
+  play();
+  await settle();
+  assert.deepEqual(log, ["resume", "suspend"], "a failed load leaves the audio hardware idle");
 });
 
 test("sound setting persists and mute stops the active recording", () => {
   const saved = [];
-  let pauses = 0;
+  let stops = 0;
+  let suspends = 0;
   let refreshed = 0;
   const context = {
     settings: { sound: true },
     KEY_SET: "settings",
     saveJSON: (key, value) => saved.push([key, { ...value }]),
-    shuffleAudio: { currentTime: 8, pause: () => pauses++ },
+    stopShuffleSound: () => stops++,
+    shuffleContext: { suspend: () => { suspends++; return Promise.resolve(); } },
     refreshSheet: () => refreshed++,
   };
   const setSound = loadFunction("setSound", context);
@@ -378,12 +429,18 @@ test("sound setting persists and mute stops the active recording", () => {
     ["settings", { sound: false }],
     ["settings", { sound: true }],
   ]);
-  assert.equal(pauses, 1);
-  assert.equal(context.shuffleAudio.currentTime, 0);
+  assert.equal(stops, 1);
+  assert.equal(suspends, 1, "muting leaves the audio hardware idle");
   assert.equal(refreshed, 2);
   assert.match(html, /id="segSoundOn"/);
   assert.match(html, /id="segSoundOff"/);
-  assert.match(html, /new Audio\("assets\/audio\/card-shuffle\.mp3"\)/);
+});
+
+test("no audio element is used, since on iOS it would pause other apps", () => {
+  assert.doesNotMatch(html, /new Audio\(|<audio[\s>](?! element)/);
+  assert.match(html, /navigator\.audioSession\.type = "ambient"/);
+  assert.match(html, /fetch\("assets\/audio\/card-shuffle\.mp3"\)/);
+  assert.match(html, /shuffleGain\.connect\(shuffleContext\.destination\)/);
 });
 
 // A table whose only legal play is a partial face-up run sliding sideways:
