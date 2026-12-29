@@ -612,3 +612,32 @@ test("tapping hint steps through the moves without waiting, and playing clears i
   await expect(page.locator(".card.ghost")).toHaveCount(0);
   await expect(page.locator(".move-source-hint")).toHaveCount(0);
 });
+
+test("a card taken off a foundation stays down through undo and a relaunch", async ({ page }) => {
+  await boot(page);
+  // Both red fives are up, so auto-move would normally send the 6♠ back.
+  await setTable(page, {
+    foundations: [6, 5, 5, 0],
+    tableau: [[[7, 1]], [[1, 3, false], [13, 3]]],
+  });
+  const column = () => page.evaluate(() => P.t[0].map((c) => c.id));
+
+  await page.evaluate(() => {
+    const play = (id) => smartMove(cards.find((c) => c.id === id));
+    play(5); play(30); undo();
+    maybeAutoFinish();
+  });
+  await page.waitForTimeout(700);
+  expect(await column()).toEqual([19, 5]);
+
+  // Resume needs a complete deck; the cards out of play go to the stock.
+  await page.evaluate(() => {
+    const inPlay = new Set([...P.f, ...P.t].flat());
+    P.stock = cards.filter((c) => !inPlay.has(c));
+    P.stock.forEach((c) => { c.faceUp = false; });
+    saveGame();
+  });
+  await page.reload();
+  await page.waitForTimeout(1500);
+  expect(await column()).toEqual([19, 5]);
+});

@@ -2247,6 +2247,7 @@ function serialize(){
     stock: P.stock.map(c=>c.id), waste: P.waste.map(c=>c.id),
     f: P.f.map(p=>p.map(c=>c.id)), t: P.t.map(p=>p.map(c=>c.id)),
     face: (()=>{ const a = new Array(52).fill(0); cards.forEach(c=>{ if(c.faceUp) a[c.id]=1 }); return a })(),
+    held: [...heldCards].map(c=>c.id),
     moves
   };
 }
@@ -2257,6 +2258,8 @@ function restore(s){
   P.f = s.f.map(p=>p.map(id=>byId.get(id)));
   P.t = s.t.map(p=>p.map(id=>byId.get(id)));
   cards.forEach(c=>{ c.faceUp = !!s.face[c.id] });
+  // Absent from games saved by earlier versions.
+  heldCards = new Set((Array.isArray(s.held) ? s.held : []).map(id=>byId.get(id)).filter(Boolean));
   moves = s.moves;
 }
 function pushUndo(){
@@ -2268,7 +2271,6 @@ function undo(){
   cancelAutoPlay();
   const keepMoves = moves;               // undo never lowers the move count
   restore(undoStack.pop());
-  heldCards = new Set([...heldCards].filter(card=>P.t.some(pile=>pile.includes(card))));
   moves = keepMoves + (undos>0 ? 1 : 0); // first undo is free, then +1 move each
   undos++;
   layout(); updateHUD(); updateButtons(); saveGame();
@@ -2520,7 +2522,7 @@ The search below explores those lines (stock draws are handled separately) and
 returns the FIRST move of the shortest line that actually reaches progress.
 So a hint is either a move that advances the game or the honest report that
 none exists — never a shuffle offered for its own sake. */
-const PROGRESS_DEPTH = 6;       // plies of shuffling to look through
+const PROGRESS_DEPTH = 8;       // plies of shuffling to look through
 const PROGRESS_NODES = 20000;   // hard ceiling so a hint always returns fast
 // Columns as {hidden, up}: face-down cards are opaque, so revealing one is a
 // goal and never something the simulation has to model the value of.
