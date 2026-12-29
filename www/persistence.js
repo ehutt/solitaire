@@ -124,14 +124,15 @@
       "autoComplete",
       "sound",
       "soundVolume",
+      "playInSilentMode",
       "haptics",
       "cardStyle",
     ];
     if (!knownKeys.some((key) => hasOwn(value, key))) return false;
     if (value.schemaVersion !== undefined && value.schemaVersion !== SCHEMA_VERSION) return false;
     if (
-      ![value.draw3, value.autoComplete, value.sound, value.haptics].every((field) =>
-        isOptional(field, (item) => typeof item === "boolean")
+      ![value.draw3, value.autoComplete, value.sound, value.playInSilentMode, value.haptics].every(
+        (field) => isOptional(field, (item) => typeof item === "boolean")
       )
     ) {
       return false;
@@ -169,6 +170,7 @@
       autoComplete: value.autoComplete ?? true,
       sound: value.sound ?? true,
       soundVolume: value.soundVolume ?? 50,
+      playInSilentMode: value.playInSilentMode ?? false,
       haptics: value.haptics ?? true,
       cardStyle: value.cardStyle ?? "crehore",
     };

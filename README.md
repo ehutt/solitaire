@@ -31,7 +31,7 @@ for a native iOS build.
   close the tab mid-game and it resumes exactly where you left off
 - **Recorded card-shuffle sound** on fresh deals, with a volume slider (a
   share of the device volume) and mute; plays over music and podcasts, and
-  follows the iPhone's silent mode
+  follows the iPhone's silent mode unless "Play in silent mode" is on
 - Respects `prefers-reduced-motion`
 
 ## Design

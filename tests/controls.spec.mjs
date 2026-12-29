@@ -669,3 +669,43 @@ test("shuffle volume defaults to half, previews on release, and persists", async
   await expect(slider).toHaveValue("55");
   await expect(slider).toBeDisabled();
 });
+
+test("play in silent mode is off by default, app-only, and uses the native player", async ({ page }) => {
+  await boot(page);
+  await page.click("#btnMenu");
+  await expect(page.locator("#rowSilentMode")).toBeHidden(); // no silent mode to beat on the web
+
+  await page.addInitScript(() => {
+    window.nativeCalls = [];
+    const record = (name) => (options) => {
+      window.nativeCalls.push([name, options?.volume]);
+      return Promise.resolve();
+    };
+    window.Capacitor = { Plugins: { ShuffleSound: { play: record("play"), stop: record("stop") } } };
+  });
+  await boot(page);
+  const calls = () => page.evaluate(() => window.nativeCalls);
+  await page.click("#btnMenu");
+  // Opening Settings moves focus a frame later; let it land before using keys.
+  await expect(page.locator("#btnSheetClose")).toBeFocused();
+  await expect(page.locator("#segSilentOff")).toHaveAttribute("aria-pressed", "true");
+  expect(await calls()).toEqual([]);
+
+  await page.evaluate(() => playShuffleSound()); // switch over in the middle of a web shuffle
+  await expect.poll(() => page.evaluate(() => shuffleContext.state)).toBe("running");
+  await page.click("#segSilentOn");
+  expect(await calls()).toEqual([["play", 0.5]]);
+  await page.locator("#soundVolume").focus();
+  await page.keyboard.press("ArrowLeft");
+  expect((await calls()).at(-1)).toEqual(["play", 0.45]);
+  // Never both players at once, and the web engine does not idle in the background.
+  expect(await page.evaluate(() => shuffleSource)).toBeNull();
+  await expect.poll(() => page.evaluate(() => shuffleContext.state)).toBe("suspended");
+
+  await page.click("#segSoundOff");
+  expect((await calls()).at(-1)).toEqual(["stop", undefined]);
+  await expect(page.locator("#segSilentOn")).toBeDisabled();
+  await page.reload();
+  await page.click("#btnMenu");
+  await expect(page.locator("#segSilentOn")).toHaveAttribute("aria-pressed", "true");
+});
