@@ -579,6 +579,7 @@ test("hint and auto-move rescue a column using a foundation card", async ({ page
   await page.click("#btnHint");
   await expect(page.locator("#overlay")).not.toHaveClass(/show/);
   await expect(page.locator(".card.ghost")).toHaveAttribute("data-id", "5");
+  await expect(page.locator("#toast")).not.toHaveClass(/show/);
 
   await page.locator('.card[data-id="5"]:not(.ghost)').click();
   await page.waitForTimeout(600);

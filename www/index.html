@@ -2763,7 +2763,6 @@ function hint(){
   const path = findProgressPath();
   if(path){
     ghostMove(path);
-    if(path.depth>1) toast(Copy.text.tryThisFirst);
     return;
   }
   // helps + draw three: a playable card exists, but only draw one reaches it.

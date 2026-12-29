@@ -61,7 +61,6 @@
     drawThree: "Draw Three",
     drawFromStock: "Draw from the stock",
     recycleStock: "Tap the empty slot to recycle ↻",
-    tryThisFirst: "Try this first. It opens another move.",
     noUsefulMoves: "No useful moves left",
     noMoves: "No moves left",
     goBackAndUndo: "Go back and undo",
