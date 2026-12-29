@@ -1515,6 +1515,8 @@
   // the first frame could show the default table and then change colour.
   document.body.dataset.cardStyle =
     SolitairePersistence.loadSettings(localStorage).cardStyle === "original" ? "original" : "crehore";
+  document.documentElement.style.backgroundColor =
+    getComputedStyle(document.body).getPropertyValue("--felt-deep").trim();
 </script>
 
 <div id="app">
@@ -1900,6 +1902,7 @@ function newGame(order){
   if(shuffled) playShuffleSound();
   cancelAutoPlay();
   cancelWinDialog();
+  drag = null;   // a held card belongs to the deal being replaced
   order = order || makeShuffle();
   initialDeal = order.slice();
   cards = order.map(id => ({ id, suit: Math.floor(id/13), rank: (id%13)+1, faceUp:false, x:0, y:0 }));
@@ -2242,9 +2245,12 @@ function layout(){
 // from face to back every time the app opened or a game was dealt.
 function withoutMotion(apply){
   board.classList.add("snap");
-  apply();
-  void board.offsetHeight;   // commit the end state while transitions are off
-  board.classList.remove("snap");
+  try{
+    apply();
+    void board.offsetHeight;   // commit the end state while transitions are off
+  }finally{
+    board.classList.remove("snap");
+  }
 }
 let dealTimer = null;
 function dealAnimation(){
