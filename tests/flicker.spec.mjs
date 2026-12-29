@@ -123,6 +123,7 @@ test("card artwork is decoded with the card, and only the visible side is painte
 
 test("the launch screen stays up until the table is finished", async ({ page }) => {
   await open(page, "crehore");
+  await page.evaluate(() => { draw(); stopTimer(); elapsed = 0; saveGame() });
   await page.addInitScript(() => {
     window.hides_ = [];
     window.Capacitor = { Plugins: { SplashScreen: { hide: async () => {
@@ -131,6 +132,7 @@ test("the launch screen stays up until the table is finished", async ({ page }) 
           .filter((img) => img.getClientRects().length)
           .every((img) => img.complete && img.naturalWidth > 0),
         fonts: document.fonts.status,
+        clock: timerId === null && elapsed === 0,
         placed: board.clientWidth === G.bw && board.clientHeight === G.bh
       });
     } } } };
@@ -147,5 +149,6 @@ test("the launch screen stays up until the table is finished", async ({ page }) 
   expect(await page.evaluate(() => hides_.length)).toBe(0);
   await page.waitForFunction(() => hides_.length > 0);
   expect(released).toBe(true);
-  expect(await page.evaluate(() => hides_)).toEqual([{ art: true, fonts: "loaded", placed: true }]);
+  expect(await page.evaluate(() => hides_)).toEqual([{ art: true, fonts: "loaded", clock: true, placed: true }]);
+  await page.waitForFunction(() => timerId !== null);
 });

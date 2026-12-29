@@ -3756,7 +3756,12 @@ async function tableSettled(){
   // Let the settled frame reach the screen before anything uncovers it.
   await nextFrame(); await nextFrame();
 }
-if(LaunchScreen) tableSettled().then(()=>LaunchScreen.hide()).catch(()=>{});
+if(LaunchScreen){
+  // The player cannot see or touch a resumed game yet, so its clock waits too.
+  stopTimer();
+  const uncovered = tableSettled().then(()=>LaunchScreen.hide()).catch(()=>{});
+  Promise.race([uncovered, new Promise(resolve=>setTimeout(resolve,3000))]).then(resumeTimerIfPlaying);
+}
 
 /* Register the service worker for offline/installable web play.
    Skip inside the native Capacitor shell (it serves locally and a SW under
