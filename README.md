@@ -69,6 +69,7 @@ vendor/         # pinned GPLv2 Solvitaire source used only by offline tooling
   - Rendering: absolutely-positioned card divs moved with `transform`
     (layout is a pure function of state + board size)
   - Undo: full-state snapshots (id arrays + face flags), capped at 400
+    and saved with the game so undo survives a relaunch
   - Persistence: `localStorage` (`patience.v1.game` / `.stats` / `.settings` —
     key names kept stable across the rename so no one loses a streak)
   - Streak math: local day numbers, freezes consumed at win-reconciliation

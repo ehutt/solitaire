@@ -33,7 +33,7 @@ const SolitaireRules = require("../www/game-rules.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(ROOT, "www", "index.html"), "utf8");
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const script = html.match(/<script>(\s*"use strict";[\s\S]*?)<\/script>/)[1];
 
 function functionSource(name, optional = false) {
   const start = script.indexOf(`function ${name}(`);
