@@ -257,11 +257,16 @@ test("the end-game cascade does disable the rail, and releases it after", async 
   await boot(page);
 
   // Every tableau card face up and the stock empty: finishable() is true, so
-  // the next beat starts the cascade rather than a safe auto-move.
-  await page.evaluate(() => {
-    started = true; moves = 5;
-    for (const pile of P.t) for (const c of pile) c.faceUp = true;
-    layout(); updateButtons();
+  // the next beat starts the cascade rather than a safe auto-move. Fixed cards,
+  // because a random table may have nothing to play and stop at once. Clubs lie
+  // king-first, so the run ends without a win.
+  const down = [13, 12, 11, 10, 9, 8, 7];
+  await setTable(page, {
+    foundations: [6, 6, 6, 6],
+    tableau: [
+      ...[0, 1, 2].map((suit) => down.map((rank) => [rank, suit])),
+      down.toReversed().map((rank) => [rank, 3]),
+    ],
   });
   expect(await page.evaluate(() => finishable())).toBe(true);
 
@@ -278,13 +283,12 @@ test("the end-game cascade does disable the rail, and releases it after", async 
           document.getElementById("btnUndo").disabled,
     null, { timeout: 10000 });
 
-  // And when it stops, the rail comes back (unless the game has been won, in
-  // which case staying disabled is correct).
+  // And when it stops short of a win, the rail comes back.
   await page.waitForFunction(() => !autoRunning, null, { timeout: 30000 });
   await page.waitForTimeout(100);
   const [hintDisabled, hasWon] = await page.evaluate(
     () => [document.getElementById("btnHint").disabled, won]);
-  expect(hintDisabled).toBe(hasWon);
+  expect([hintDisabled, hasWon]).toEqual([false, false]);
 });
 
 test("Classic cascade cards preserve the foundation rank font", async ({ page }) => {
