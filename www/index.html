@@ -1769,6 +1769,7 @@ const isRed = SolitaireRules.isRed;
 const KEY_GAME = SolitairePersistence.KEYS.game;
 const KEY_STATS = SolitairePersistence.KEYS.stats;
 const KEY_SET = SolitairePersistence.KEYS.settings;
+const KEY_WIN_PHRASES = SolitairePersistence.KEYS.winPhrases;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let cards = [];            // 52 card objects {id, suit, rank, faceUp, x, y}
@@ -3279,7 +3280,15 @@ function recordWin(){
 function winTitleFor(result){
   return Copy.winTitle(result);
 }
-const WIN_PHRASES = Copy.winPhrases;
+// Phrases already shown in this pass through the catalog, saved so a relaunch
+// between wins cannot bring the last one straight back.
+let seenWinPhrases = SolitairePersistence.loadJSON(localStorage, KEY_WIN_PHRASES, [], Array.isArray);
+function takeWinPhrase(){
+  const next = Copy.nextWinPhrase(seenWinPhrases);
+  seenWinPhrases = next.seen;
+  saveJSON(KEY_WIN_PHRASES, seenWinPhrases);
+  return next.phrase;
+}
 let lastWinMilestone = 0;
 function cancelWinDialog(){
   if(winDialogTimer){ clearTimeout(winDialogTimer); winDialogTimer=null; }
@@ -3332,7 +3341,7 @@ function showWin(r){
     $("wProgress").textContent = Copy.freezeCap();
   }else $("wProgress").textContent = "";
   if(r.firstWinToday) $("winSub").textContent = Copy.text.streakSecured;
-  else $("winSub").textContent = WIN_PHRASES[Math.floor(Math.random()*WIN_PHRASES.length)];
+  else $("winSub").textContent = takeWinPhrase();
   openOverlayDialog("btnAgain");
 }
 
