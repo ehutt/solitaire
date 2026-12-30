@@ -34,6 +34,9 @@ async function load(page, cardStyle, viewport) {
   await page.waitForFunction(() => document.body.dataset.cardStyle);
   expect(await page.evaluate(() => document.body.dataset.cardStyle)).toBe(cardStyle);
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none !important;transition:none !important}" });
+  // Pile tops stay face down until the deal reaches them, and a fast test could
+  // measure one before it has turned over.
+  await page.evaluate(() => finishDeal());
   await settle(page);
 }
 
