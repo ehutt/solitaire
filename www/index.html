@@ -101,6 +101,8 @@
     --type-toast:1rem;
     --type-panel-title:2rem;    /* shared dialog title */
     --type-win-title:1.85rem;
+    --type-win-record:3.6rem;   /* the new best, set large */
+    --win-record-display:block; --win-record-stat-display:none;
     --type-panel-title-daily:1.95rem;
     --type-panel-title-milestone:2rem;
     --type-panel-sub:1.05rem;
@@ -144,6 +146,10 @@
     --paper-ink-muted:#6d6248;           /* dialog notes */
     --paper-ink-label:#8a7d60;           /* stat captions */
     --paper-accent:#8c641a;              /* celebratory dialog titles */
+    /* Suit confetti, in the colours of the fifth-win confetti. The win panel is
+       pale paper, so the two pale colours are deeper golds there. */
+    --confetti-table:#d9a648 #fff0aa #bf3b33 #e9e2cf;
+    --confetti-panel:#d9a648 #efc658 #bf3b33 #8c641a;
     --paper-rule:rgba(92,73,37,.32);
     --paper-shadow:rgba(0,0,0,.38);
     --badge-ink:#7c5d16;
@@ -338,10 +344,14 @@
   .card{
     position:absolute;width:var(--cw);height:var(--ch);
     font-size:calc(var(--cw)*0.14);
-    transition:transform .28s cubic-bezier(.22,.9,.3,1.1);
+    transition:transform .28s cubic-bezier(.25,.46,.45,.94);
     will-change:transform;
     cursor:grab;
   }
+  /* A card reaching its foundation runs slightly past it, then settles. */
+  .card.settle{transition-timing-function:cubic-bezier(.25,.5,.45,1.15)}
+  /* Dealt cards snap out of the deck; a slower start would drag out 28 of them. */
+  #board.dealing .card{transition-timing-function:cubic-bezier(.22,.9,.3,1.1)}
   .card.dragging{transition:none;cursor:grabbing}
   .card .in{
     position:absolute;inset:0;
@@ -349,6 +359,7 @@
     transition:transform .35s cubic-bezier(.4,.1,.3,1);
   }
   .card.down .in{transform:rotateY(180deg)}
+  #board.dealing .card .in{transition-duration:.22s}
   /* Only the side facing the player is painted. Every painted face costs WebKit
      its own compositing surface, and a table of 52 cards holding both is enough
      for iOS to throw surfaces away and visibly redraw them. The side turning
@@ -504,11 +515,11 @@
   /* hint ghost — a translucent copy that glides to the recommended spot */
   .card.ghost{
     opacity:.82;pointer-events:none;
-    transition:transform .9s cubic-bezier(.25,.9,.3,1), opacity .6s;
+    transition:transform .45s cubic-bezier(.3,.6,.35,1), opacity .25s;
   }
   .card.ghost .face{box-shadow:0 0 0 2px var(--brass), 0 0 16px rgba(217,166,72,.55)}
   .card.ghost.fade{opacity:0}
-  .card.shake{animation:shake .35s ease}
+  .card.shake{animation:shake .3s ease}
   @keyframes shake{
     0%,100%{margin-left:0}25%{margin-left:-5px}50%{margin-left:5px}75%{margin-left:-3px}
   }
@@ -619,7 +630,7 @@
     color:var(--paper-ink);
     border:var(--panel-border);border-radius:var(--panel-radius);
     width:min(var(--dialog-panel-width), calc(100vw - 40px));
-    max-height:calc(100dvh - 24px);overflow-y:auto;
+    max-height:calc(100dvh - 24px);overflow:hidden auto;
     padding:var(--panel-padding);
     box-shadow:0 16px 36px var(--paper-shadow);
     text-align:center;
@@ -647,7 +658,8 @@
   }
   .panel[data-mode="win"] h2{font-size:var(--type-win-title)}
   body[data-card-style="original"] .panel h2{font-weight:400}
-  .panel.daily-win h2{font-size:var(--type-panel-title-daily);font-weight:700;color:var(--paper-accent)}
+  .panel.daily-win h2,
+  .panel[data-record] h2{font-size:var(--type-panel-title-daily);font-weight:700;color:var(--paper-accent)}
   .panel.daily-win #wStreak{color:var(--paper-accent)}
   .panel.milestone{
     border-color:var(--paper-accent);
@@ -657,6 +669,44 @@
     color:var(--paper-ink-soft);font-size:var(--type-panel-sub);line-height:1.35;
     margin-bottom:var(--panel-sub-margin);
   }
+  /* A personal best shows its figure large and drops it from the scorecard. A
+     phone in landscape has no height to spare, so there the figure stays in the
+     scorecard, in the celebratory colour. */
+  .win-record{
+    display:none;height:1.24em;line-height:1.24;margin:0 auto .06em;width:max-content;
+    color:var(--paper-accent);font-family:var(--face-figures);font-size:var(--type-win-record);
+    font-weight:700;font-variant-numeric:tabular-nums lining-nums;
+  }
+  .panel[data-record] .win-record{display:var(--win-record-display);animation:recordLand .38s .45s ease-in both}
+  .panel[data-record="time"] .stat-time,
+  .panel[data-record="moves"] .stat-moves{display:var(--win-record-stat-display);color:var(--paper-accent)}
+  @keyframes recordLand{
+    from{transform:scale(1.9);opacity:0}
+    70%{transform:scale(.94);opacity:1}
+    to{transform:none;opacity:1}
+  }
+  /* First win of the day: thirteen cards open behind the panel, then a ripple
+     runs through them. placeWinFan() sets the box; every card pivots on its
+     bottom edge. */
+  #winFan{
+    position:absolute;z-index:-1;pointer-events:none;
+    width:var(--cw);height:var(--ch);
+  }
+  #winFan .card{
+    --turn:calc((var(--i) - 6)*13.8deg);
+    left:0;top:0;transition:none;transform-origin:50% 100%;
+    transform:rotate(var(--turn)) translateY(-12%);
+    animation:fanOpen .95s .15s cubic-bezier(.2,.8,.3,1.05) both,
+      fanRipple .38s calc(1.25s + var(--i)*42ms) ease-in-out;
+  }
+  @keyframes fanOpen{
+    from{transform:rotate(0deg) translateY(110%)}
+    35%{transform:rotate(0deg) translateY(-12%);animation-timing-function:cubic-bezier(.25,.7,.3,1)}
+    to{transform:rotate(var(--turn)) translateY(-12%)}
+  }
+  @keyframes fanRipple{50%{transform:rotate(var(--turn)) translateY(-34%)}}
+  #confetti{position:fixed;inset:0;width:100%;height:100%;z-index:599;pointer-events:none}
+  #confetti.over-panel{z-index:640}
   .statgrid{
     display:flex;justify-content:center;gap:var(--dialog-score-gap);
     padding:var(--panel-score-padding) 0;margin-bottom:var(--panel-score-margin);
@@ -919,7 +969,7 @@
 
   @media (prefers-reduced-motion: reduce){
     .card,.card .in,.card .face,#sheet,#dealSheet{transition:none !important}
-    .chip.pulse-glow,.panel.milestone{animation:none !important}
+    .chip.pulse-glow,.panel.milestone,.panel .win-record,#winFan .card{animation:none !important}
     /* keep the hint glow — it's a highlight, not motion — so hints still read */
   }
   @media (min-width:600px){
@@ -1019,6 +1069,7 @@
     }
     body[data-card-style="original"] .chips{width:auto;justify-content:flex-end}
     body{--type-display:1.25rem;--type-chip:.72rem}
+    body[data-card-style]{--win-record-display:none;--win-record-stat-display:block}
     .chip{padding:0 .45em}
     #controls{
       position:fixed;z-index:300;left:auto;right:env(safe-area-inset-right,0px);
@@ -1369,6 +1420,8 @@
       --type-toast:1.3rem;
       --type-panel-title:2.75rem;
       --type-win-title:2.35rem;
+      --type-win-record:5rem;
+      --win-record-display:block; --win-record-stat-display:none;
       --type-panel-title-daily:2.5rem;
       --type-panel-title-milestone:2.5rem;
       --type-panel-sub:1.25rem;
@@ -1601,14 +1654,17 @@
 
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <canvas id="fx"></canvas>
+<canvas id="confetti" aria-hidden="true"></canvas>
 
 <div id="overlay" aria-hidden="true">
-  <div class="panel" id="winPanel" data-mode="win" role="dialog" aria-modal="true" aria-labelledby="winTitle" aria-describedby="winSub wNote wProgress">
+  <div id="winFan" aria-hidden="true"></div>
+  <div class="panel" id="winPanel" data-mode="win" role="dialog" aria-modal="true" aria-labelledby="winTitle" aria-describedby="winRecord winSub wNote wProgress">
     <h2 id="winTitle" data-copy="winFallbackTitle"></h2>
     <div class="sub" id="winSub" data-copy="winFallbackSubtitle"></div>
+    <div class="win-record scorecard-only" id="winRecord"></div>
     <div class="statgrid scorecard-only">
-      <div class="stat"><b id="wTime">0:00</b><span data-copy="scoreTime"></span></div>
-      <div class="stat"><b id="wMoves">0</b><span data-copy="scoreMoves"></span></div>
+      <div class="stat stat-time"><b id="wTime">0:00</b><span data-copy="scoreTime"></span></div>
+      <div class="stat stat-moves"><b id="wMoves">0</b><span data-copy="scoreMoves"></span></div>
       <div class="stat"><b id="wStreak">1</b><span data-copy="scoreStreak"></span></div>
     </div>
     <div id="wBadges" class="scorecard-only"></div>
@@ -1982,6 +2038,7 @@ function newGame(order){
   if(shuffled) playShuffleSound();
   cancelAutoPlay();
   cancelWinDialog();
+  clearConfetti();
   drag = null;   // a held card belongs to the deal being replaced
   order = order || makeShuffle();
   initialDeal = order.slice();
@@ -2156,12 +2213,29 @@ function computeGeometry(){
   board.style.setProperty("--cw", cw+"px");
   board.style.setProperty("--ch", ch+"px");
 }
-function place(card, x, y, z){
+const NUDGE_MS = 640;
+const nudges = new Map();    // a card's inner element -> its running nudge
+function place(card, x, y, z, settle=false){
+  const travels = card.faceUp && Math.hypot(x-card.x, y-card.y) > G.cw*.5;
   card.x = x; card.y = y;
   const el = els.get(card.id);
+  el.classList.toggle("settle", settle);
+  if(travels) liftWhileMoving(el, z);
   el.style.transform = `translate3d(${x}px,${y}px,0)`;
   el.style.zIndex = z;
-  el.classList.toggle("down", !card.faceUp);
+  el.classList.toggle("down", !card.faceUp || awaitingFlip.has(card));
+  // A nudge replaces the turn that hides a face, so it cannot outlive face up.
+  if(el.classList.contains("down")) nudges.get(el.querySelector(".in"))?.cancel();
+}
+// Carry a card over the other piles while it travels. Its resting z-index can be
+// lower than that of a pile it crosses, which made it slide underneath. An
+// animation gives the z-index back by itself, so there is nothing to clean up.
+// Resting cards stay under 200, so 300 clears them all while keeping the card
+// below the win cascade (500) and every sheet and dialog (600 and up).
+const CARD_GLIDE_MS = 280;   // the .card transform transition
+function liftWhileMoving(el, z){
+  if(reduced || board.classList.contains("snap") || board.classList.contains("dealing")) return;
+  el.animate({zIndex:[z+300,z+300]}, CARD_GLIDE_MS);
 }
 /* The HUD's type is sized against the row it actually got, not against a width
    CSS can name: the safe-area insets are invisible to `vw` math and the control
@@ -2278,7 +2352,7 @@ function layout(){
   // foundations
   P.f.forEach((pile,fi)=>{
     const [x,y] = slotPos["f"+fi];
-    pile.forEach((card,i)=> place(card,x,y,120+fi*20+i));
+    pile.forEach((card,i)=> place(card,x,y,120+fi*20+i,true));
   });
   // tableau (compress fans to fit)
   const availH = bh - tabY - (landscape ? 18 : 10);
@@ -2333,8 +2407,30 @@ function withoutMotion(apply){
     board.classList.remove("snap");
   }
 }
-let dealTimer = null;
+const DEAL_STAGGER_MS = 22;    // between one dealt card leaving the deck and the next
+const DEAL_FLIP_AFTER_MS = 100; // a dealt card has all but landed by now
+const awaitingFlip = new Set(); // the pile tops still to be turned over
+let dealTimer = null, dealFlipTimers = [];
+function turnOver(card){
+  if(!awaitingFlip.delete(card)) return;
+  const el = els.get(card.id);
+  el.style.transitionDelay = "";
+  el.classList.toggle("down", !card.faceUp);
+}
+// Turn every dealt card up and drop the deal's own timing.
+function finishDeal(){
+  clearTimeout(dealTimer); dealTimer = null;
+  dealFlipTimers.forEach(clearTimeout); dealFlipTimers = [];
+  [...awaitingFlip].forEach(turnOver);
+  board.classList.remove("dealing");
+  for(const card of cards) els.get(card.id).style.transitionDelay = "";
+}
 function dealAnimation(){
+  clearTimeout(dealTimer);
+  dealFlipTimers.forEach(clearTimeout); dealFlipTimers = [];
+  awaitingFlip.clear();
+  if(!reduced) for(const pile of P.t) awaitingFlip.add(topOf(pile));
+  board.classList.add("dealing");
   // Start everything at the stock slot, stacked in deal order so the stock
   // covers the cards about to be dealt.
   withoutMotion(()=>{
@@ -2343,14 +2439,14 @@ function dealAnimation(){
     cards.forEach((card,i)=>place(card, stockX, stockY, i+1));
   });
   let d = 0;
-  for(let c=0;c<7;c++) for(const card of P.t[c]){
-    els.get(card.id).style.transitionDelay = (reduced?0:(d++)*22)+"ms";
+  for(const pile of P.t) for(const card of pile){
+    const delay = reduced ? 0 : (d++)*DEAL_STAGGER_MS;
+    els.get(card.id).style.transitionDelay = delay+"ms";
+    // Each pile's top card turns over as it lands.
+    if(awaitingFlip.has(card))
+      dealFlipTimers.push(setTimeout(()=>turnOver(card), delay+DEAL_FLIP_AFTER_MS));
   }
-  if(dealTimer) clearTimeout(dealTimer);
-  dealTimer = setTimeout(()=>{
-    dealTimer = null;
-    for(const card of cards) els.get(card.id).style.transitionDelay = "";
-  }, 900);
+  dealTimer = setTimeout(finishDeal, 940);
   requestAnimationFrame(layout);
 }
 
@@ -2444,6 +2540,7 @@ function moveStack(stack, destKind, destIdx){
   dest.push(...stack);
   haptic(destKind==="f" ? "MEDIUM" : "LIGHT"); // firmer tap when a card scores
   afterMove();
+  if(destKind==="f") landOnFoundation(stack[0]);
 }
 function draw(){
   if(won) return;
@@ -2479,8 +2576,14 @@ function smartMove(card){
     for(let c=0;c<7;c++){ if(P.t[c].length===0){ target=c; break } }
   }
   if(target>=0){ moveStack(stack,"t",target); return }
-  const el = els.get(card.id);
-  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+  shake(stack);
+}
+// Nowhere to go: the tapped card and everything resting on it shake together.
+function shake(stack){
+  const run = stack.map(card=>els.get(card.id));
+  run.forEach(el=>el.classList.remove("shake"));
+  void board.offsetWidth;   // restart the animation on a repeated tap
+  run.forEach(el=>el.classList.add("shake"));
 }
 
 /* ================= drag & tap ================= */
@@ -2506,6 +2609,7 @@ board.addEventListener("pointerdown", e=>{
   if(!loc) return;
   if(loc.k==="stock") return;            // gliding back; not at the slot yet
   if(!card.faceUp) return;
+  turnOver(card);                        // picked up before its deal had turned it
   let stack;
   if(loc.k==="t") stack = loc.arr.slice(loc.i);
   else if(loc.k==="waste"){ if(card!==topOf(P.waste)) return; stack=[card] }
@@ -2852,7 +2956,7 @@ function ghostMove(h){
   const ghosts = h.src.map((c,i)=>{
     const src = els.get(c.id);
     const g = src.cloneNode(true);
-    g.classList.remove("hint","stock-hint","move-source-hint","dragging");
+    g.classList.remove("hint","stock-hint","move-source-hint","dragging","down","shake");
     g.classList.add("ghost");
     g.style.transform = src.style.transform;
     g.style.zIndex = 900+i;
@@ -2864,11 +2968,11 @@ function ghostMove(h){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     ghosts.forEach((g,i)=>{ g.style.transform = `translate3d(${dx}px,${dy + i*off}px,0)` });
   }));
-  ghostTimers.push(setTimeout(()=> ghosts.forEach(g=>g.classList.add("fade")), 1450));
+  ghostTimers.push(setTimeout(()=> ghosts.forEach(g=>g.classList.add("fade")), 1000));
   ghostTimers.push(setTimeout(()=>{
     ghosts.forEach(g=>g.remove());
     sourceEl?.classList.remove("move-source-hint");
-  }, 2100));
+  }, 1250));
 }
 let toastTimer = null, hintToast = false;
 let overlayMode = "win";
@@ -2928,6 +3032,7 @@ function hint(){
 function configureDialog(mode,actions){
   const panel = $("winPanel"), container = $("dialogActions");
   panel.dataset.mode = mode;
+  clearWinCelebration();
   const buttons = [$("btnAgain"),$("btnReplayDeal"),$("btnAdmire")];
   for(const button of buttons){
     button.style.display = "none";
@@ -3002,6 +3107,26 @@ function autoFoundCard(card, pile){
   P.f[card.suit].push(card);
   moves++;
   layout(); updateHUD();
+  landOnFoundation(card);
+}
+/* A scored card lands a little askew, as if tossed onto the pile, and is then
+   nudged straight. The angle depends on the card, so no two in a row match. */
+function landOnFoundation(card){
+  if(reduced) return;
+  const inner = els.get(card.id).querySelector(".in");
+  const step = (card.rank*7 + card.suit*5)%6, side = (card.rank+card.suit)%2 ? 1 : -1;
+  const pose = k=>`translate(${side*G.cw*(.012+step*.005)*k}px,${G.cw*(step%3-1)*.018*k}px) rotate(${side*(2.6+step*.42)*k}deg)`;
+  nudges.get(inner)?.cancel();
+  const nudge = inner.animate([
+    {transform:pose(0),easing:"ease-out"},
+    {transform:pose(1),offset:.42},
+    {transform:pose(1),offset:.66,easing:"cubic-bezier(.3,.6,.35,1)"},
+    {transform:pose(-.18),offset:.9},
+    {transform:pose(0)}
+  ],NUDGE_MS);
+  nudges.set(inner,nudge);
+  nudge.onfinish = nudge.oncancel = ()=>{ if(nudges.get(inner)===nudge) nudges.delete(inner) };
+  if(card.rank===13) celebrateSuit(card.suit);
 }
 // Queue after the player's animation has started so the exposed card visibly
 // glides to its foundation. Repeated calls reset the pause, making a quick
@@ -3223,8 +3348,15 @@ function recordLoss(){
   stats.records[gameVariant].currentWinStreak = 0;
   saveJSON(KEY_STATS, stats);
 }
+// Almost any win beats the few before it, so bests stay quiet for the first ten
+// wins. The win being recorded is already in the count.
+const WINS_BEFORE_BESTS = 10;
 function recordVariantWin(){
+  const announceBests = stats.wins > WINS_BEFORE_BESTS;
   const record = stats.records[gameVariant || (settings.draw3 ? "draw3" : "draw1")];
+  // The first win in a draw mode has nothing to beat, so it is not a best.
+  const best = !announceBests ? "" : record.shortestTime!=null && elapsed<record.shortestTime ? "time"
+    : record.shortestMoves!=null && moves<record.shortestMoves ? "moves" : "";
   record.wins++;
   record.winningMovesTotal += moves;
   record.winningTimeTotal += elapsed;
@@ -3236,6 +3368,7 @@ function recordVariantWin(){
   if(!hintUsed) record.winsWithoutHints++;
   record.currentWinStreak++;
   record.longestWinStreak = Math.max(record.longestWinStreak,record.currentWinStreak);
+  return {best, announceBests};
 }
 function recordWin(){
   const today = localDayNum();
@@ -3255,7 +3388,8 @@ function recordWin(){
   stats.longest = Math.max(stats.longest, stats.streak);
   stats.wins++;
   stats.dailyWins++;
-  recordVariantWin();
+  // `best` is a best for this draw mode; bestT and bestM below are overall.
+  const {best:record, announceBests} = recordVariantWin();
   let earned = false;
   if(usedFreeze){
     stats.winsToward = 0;
@@ -3273,7 +3407,7 @@ function recordWin(){
   const lifetimeMilestone = stats.wins%100===0 ? stats.wins : 0;
   saveJSON(KEY_STATS, stats);
   return {
-    usedFreeze, earned, bestT, bestM, firstWinToday,
+    usedFreeze, earned, bestT:bestT && announceBests, bestM:bestM && announceBests, record, firstWinToday,
     dailyWins:stats.dailyWins, dailyMilestone, lifetimeMilestone
   };
 }
@@ -3290,9 +3424,32 @@ function takeWinPhrase(){
   return next.phrase;
 }
 let lastWinMilestone = 0;
+let revealWinDialog = null;
 function cancelWinDialog(){
   if(winDialogTimer){ clearTimeout(winDialogTimer); winDialogTimer=null; }
+  revealWinDialog = null;
 }
+// Let the cascade play before the dialog arrives. A tap on the table skips the
+// wait, once the taps that finished the game have had time to end.
+const SKIP_AFTER_MS = 400;
+let winDialogQueuedAt = 0;
+function queueWinDialog(show, delay){
+  cancelWinDialog();
+  winDialogQueuedAt = performance.now();
+  revealWinDialog = ()=>{ cancelWinDialog(); if(won) show() };
+  winDialogTimer = setTimeout(revealWinDialog, delay);
+}
+window.addEventListener("pointerup", e=>{
+  if(!revealWinDialog || e.target.closest("button,[role=dialog]")) return;
+  if($("dealSheet").classList.contains("open") || $("sheet").classList.contains("open")) return;
+  if(performance.now()-winDialogQueuedAt < SKIP_AFTER_MS) return;
+  revealWinDialog();
+  // The dialog now sits under the finger. Swallow this tap's own click so it
+  // cannot also press one of the dialog's buttons.
+  const swallow = click=>{ click.preventDefault(); click.stopPropagation() };
+  window.addEventListener("click", swallow, true);
+  setTimeout(()=>window.removeEventListener("click", swallow, true), 350);
+});
 function checkWin(){
   if(won || !P.f.every(p=>p.length===13)) return;
   won = true;
@@ -3304,16 +3461,12 @@ function checkWin(){
   updateHUD();
   updateButtons();
   if(!reduced) cascade(!!r.dailyMilestone);
-  cancelWinDialog();
-  winDialogTimer = setTimeout(()=>{
-    winDialogTimer = null;
-    if(won) showWin(r);
-  }, reduced?100:3000);
+  queueWinDialog(()=>showWin(r), reduced?100:3000);
 }
 function showWin(r){
   overlayMode = "win";
   $("winPanel").classList.toggle("daily-win", r.firstWinToday);
-  $("winPanel").classList.toggle("milestone", !!r.dailyMilestone);
+  $("winPanel").classList.toggle("milestone", !!r.dailyMilestone && !r.record);
   $("winTitle").textContent = winTitleFor(r);
   configureDialog("win",[
     {id:"btnAgain",label:Copy.text.newDeal,tone:"primary"},
@@ -3324,8 +3477,8 @@ function showWin(r){
   $("wMoves").textContent = moves;
   $("wStreak").textContent = stats.streak;
   const badges = [];
-  if(r.bestT && stats.wins>1) badges.push(Copy.text.bestTime);
-  if(r.bestM && stats.wins>1) badges.push(Copy.text.fewestMoves);
+  if(r.bestT && stats.wins>1 && r.record!=="time") badges.push(Copy.text.bestTime);
+  if(r.bestM && stats.wins>1 && r.record!=="moves") badges.push(Copy.text.fewestMoves);
   if(r.earned) badges.push(Copy.text.freezeEarned);
   if(r.lifetimeMilestone) badges.push(Copy.winCount(r.lifetimeMilestone));
   $("wBadges").innerHTML = badges.map(b=>`<span class="badge">${b}</span>`).join("");
@@ -3340,9 +3493,131 @@ function showWin(r){
   }else if(stats.freezes>=3){
     $("wProgress").textContent = Copy.freezeCap();
   }else $("wProgress").textContent = "";
-  if(r.firstWinToday) $("winSub").textContent = Copy.text.streakSecured;
+  // One celebration a win: a personal best leads, then a fifth win, then the
+  // first of the day. Whatever is passed over is named in the line below.
+  if(r.record){
+    $("winPanel").dataset.record = r.record;
+    $("winRecord").textContent = r.record==="time" ? fmtTime(elapsed) : moves;
+    $("winSub").textContent = r.dailyMilestone ? Copy.winTitle({dailyMilestone:r.dailyMilestone})
+      : r.firstWinToday ? Copy.text.streakSecured
+      // A best for this draw mode only, which the player's overall best still beats.
+      : (r.record==="time" ? r.bestT : r.bestM) ? ""
+      : gameVariant==="draw3" ? Copy.text.drawThree : Copy.text.drawOne;
+  }
+  else if(r.firstWinToday) $("winSub").textContent = Copy.text.streakSecured;
   else $("winSub").textContent = takeWinPhrase();
+  if(r.firstWinToday && !r.record && !r.dailyMilestone) dealWinFan();
   openOverlayDialog("btnAgain");
+  // A fifth win has just had confetti of its own.
+  if(r.record && !r.dailyMilestone) celebrateRecord();
+}
+
+/* ================= celebrations ================= */
+function dealWinFan(){
+  const suits = [1,0,2,3];
+  $("winFan").replaceChildren(...suits.concat(suits,suits,suits[0]).map((suit,i)=>{
+    const card = els.get(suit*13+i).cloneNode(true);
+    card.className = `card fanned${suit===1 || suit===2 ? " red" : ""}`;
+    card.style.cssText = `--i:${i}`;
+    return card;
+  }));
+}
+// The fan stands on the panel's top edge. Where there is no room above, in
+// landscape, it grows until its sides open out past the panel instead. Offsets
+// are used because they ignore the panel's entrance animation.
+function placeWinFan(){
+  const fan = $("winFan"), panel = $("winPanel");
+  if(!fan.childElementCount) return;
+  const ratio = G.ch/G.cw;
+  let height = panel.offsetWidth*.24*ratio, foot = panel.offsetTop+height*.1;
+  if(panel.offsetTop < height*1.2){
+    height = Math.min(innerWidth*.42, panel.offsetHeight);
+    foot = panel.offsetTop+panel.offsetHeight*.64;
+  }
+  const width = height/ratio;
+  fan.style.setProperty("--cw",`${width}px`);
+  fan.style.setProperty("--ch",`${height}px`);
+  fan.style.left = `${panel.offsetLeft+(panel.offsetWidth-width)/2}px`;
+  fan.style.top = `${foot-height}px`;
+}
+function clearWinCelebration(){
+  $("winFan").replaceChildren();
+  $("winRecord").textContent = "";
+  delete $("winPanel").dataset.record;
+}
+
+/* Suit-shaped confetti: a small burst over a finished suit, and a larger one
+   from a personal best. Bursts share one canvas, because auto-finish can
+   complete all four suits within half a second. */
+let confetti = [], confettiFrame = null, confettiTimers = new Set();
+function confettiLater(run, delay){
+  const timer = setTimeout(()=>{ confettiTimers.delete(timer); run() }, delay);
+  confettiTimers.add(timer);
+}
+function clearConfetti(){
+  confettiTimers.forEach(clearTimeout); confettiTimers.clear();
+  if(confettiFrame){ cancelAnimationFrame(confettiFrame); confettiFrame=null }
+  confetti = [];
+  const canvas = $("confetti");
+  canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);
+}
+function celebrateSuit(suit){
+  confettiLater(()=>{
+    if(P.f[suit].length!==13) return;       // undone, or a new game
+    const [x,y] = G.slotPos["f"+suit], b = board.getBoundingClientRect();
+    throwConfetti({ x:b.left+x+G.cw/2, y:b.top+y+G.ch/2, suits:[suit], count:18,
+      colors:"--confetti-table", speed:.47, arc:2.4, life:1300 });
+  },250);
+}
+function celebrateRecord(){
+  if(reduced) return;
+  confettiLater(()=>{
+    if(!$("overlay").classList.contains("show")) return;
+    const figures = [$("winRecord"), $("winPanel").dataset.record==="time" ? $("wTime") : $("wMoves")];
+    const r = figures.find(figure=>figure.getClientRects().length).getBoundingClientRect();
+    throwConfetti({ x:r.left+r.width/2, y:r.top+r.height/2, suits:[0,1,2,3], count:48,
+      colors:"--confetti-panel", speed:1.05, arc:2.6, life:7000, overPanel:true });
+  },700);
+}
+function throwConfetti({x,y,suits,count,colors,speed,arc,life,overPanel=false}){
+  const canvas = $("confetti");
+  canvas.classList.toggle("over-panel",overPanel);
+  const style = getComputedStyle(document.body), size = Math.max(1,Math.min(G.cw/50,2));
+  const palette = style.getPropertyValue(colors).trim().split(/\s+/), born = performance.now();
+  for(let i=0;i<count;i++){
+    const angle = -Math.PI/2+(Math.random()-.5)*arc, v = (5+Math.random()*9)*speed*size;
+    confetti.push({
+      x, y, vx:Math.cos(angle)*v*.8, vy:Math.sin(angle)*v*.55, size:(10+Math.random()*12)*size,
+      glyph:SUITS[suits[i%suits.length]]+"\uFE0E", color:palette[(i+Math.floor(i/4))%palette.length],
+      spin:Math.random()*6, spinBy:(Math.random()-.5)*.1, tumble:Math.random()*6, tumbleBy:.07+Math.random()*.1,
+      sway:Math.random()*6, drift:speed*.7, born, life
+    });
+  }
+  if(!confettiFrame) confettiFrame = requestAnimationFrame(drawConfetti);
+}
+let confettiDrawnAt = 0;
+function drawConfetti(now){
+  const canvas = $("confetti"), ctx = canvas.getContext("2d"), dpr = Math.min(devicePixelRatio||1,2);
+  const dt = Math.min((now-confettiDrawnAt)/16.7,3), serif = getComputedStyle(document.body).getPropertyValue("--serif");
+  confettiDrawnAt = now;
+  // Follow the screen, which can turn while pieces are still falling.
+  const width = Math.round(innerWidth*dpr), height = Math.round(innerHeight*dpr);
+  if(canvas.width!==width || canvas.height!==height){ canvas.width = width; canvas.height = height }
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,canvas.width,canvas.height);
+  confetti = confetti.filter(p=>now-p.born<p.life && p.y<innerHeight+30);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for(const p of confetti){
+    p.vx *= .965**dt; p.vy = Math.min(p.vy+.13*dt, 2.6+p.size*.05);
+    p.sway += .05*dt; p.x += (p.vx+Math.sin(p.sway)*p.drift)*dt; p.y += p.vy*dt;
+    p.spin += p.spinBy*dt; p.tumble += p.tumbleBy*dt;
+    ctx.setTransform(dpr,0,0,dpr,p.x*dpr,p.y*dpr);
+    ctx.rotate(p.spin); ctx.scale(Math.cos(p.tumble),1);
+    ctx.globalAlpha = Math.min(1,Math.max(0,(p.life-(now-p.born))/450));
+    ctx.fillStyle = p.color; ctx.font = `${p.size*1.5}px ${serif}`;
+    ctx.fillText(p.glyph,0,0);
+  }
+  ctx.globalAlpha = 1;
+  confettiFrame = confetti.length ? requestAnimationFrame(drawConfetti) : null;
 }
 
 /* ================= win cascade (canvas, classic trails) ================= */
@@ -3422,6 +3697,13 @@ function paintCanvasText(ctx, node, origin, text, align){
   }
   ctx.restore();
 }
+// ctx.roundRect needs iOS 16, and the app still installs on iOS 15.
+function roundedPath(ctx, x, y, w, h, radius){
+  ctx.beginPath(); ctx.moveTo(x+radius, y);
+  ctx.arcTo(x+w, y, x+w, y+h, radius); ctx.arcTo(x+w, y+h, x, y+h, radius);
+  ctx.arcTo(x, y+h, x, y, radius); ctx.arcTo(x, y, x+w, y, radius);
+  ctx.closePath();
+}
 // A drawable copy of one card's face at the current card size. Vintage cards
 // are their artwork already; Classic faces are rendered from the live DOM
 // card's computed styles so the stamps match what the tableau shows.
@@ -3438,7 +3720,7 @@ function cascadeFaceRaster(card, cw, ch, dpr){
   const ctx = raster.getContext("2d");
   ctx.scale(dpr, dpr);
   const radius = parseFloat(style.borderTopLeftRadius) || cw*0.085;
-  ctx.beginPath(); ctx.roundRect(0, 0, cw, ch, radius); ctx.clip();
+  roundedPath(ctx, 0, 0, cw, ch, radius); ctx.clip();
   paintCanvasBackground(ctx, style, cw, ch);
   const mid = front.querySelector(".mid");
   const court = front.querySelector(".court-art");
@@ -3459,7 +3741,7 @@ function cascadeFaceRaster(card, cw, ch, dpr){
   if(suit) paintCanvasText(ctx, suit, origin, suit.textContent, "right");
   const border = parseFloat(style.borderTopWidth);
   if(border > 0){
-    ctx.beginPath(); ctx.roundRect(border/2, border/2, cw-border, ch-border, Math.max(0, radius-border/2));
+    roundedPath(ctx, border/2, border/2, cw-border, ch-border, Math.max(0, radius-border/2));
     ctx.lineWidth = border; ctx.strokeStyle = style.borderTopColor; ctx.stroke();
   }
   return raster;
@@ -3484,7 +3766,12 @@ function cascade(special=false){
   }
   // Render every face once, up front, so the hot animation path is a single
   // drawImage per card per frame.
+  // The last cards may still be landing askew, and Classic faces are measured
+  // where they lie, so square them up for the measurement only.
+  const landing = [...nudges.values()].map(nudge=>[nudge, nudge.currentTime]);
+  for(const [nudge] of landing) nudge.effect.updateTiming({duration:0});
   const faces = new Map(queue.map(({card})=>[card.id, cascadeFaceRaster(card, cw, ch, dpr)]));
+  for(const [nudge, at] of landing){ nudge.effect.updateTiming({duration:NUDGE_MS}); nudge.currentTime = at }
   const sprites = [];
   const sparkles = special ? Array.from({length:110},(_,i)=>({
     x:innerWidth*(.18+Math.random()*.64), y:-20-Math.random()*innerHeight*.35,
@@ -3574,12 +3861,14 @@ function openOverlayDialog(firstFocus){
   }
   overlay.classList.add("show");
   overlay.setAttribute("aria-hidden","false");
+  placeWinFan();
   requestAnimationFrame(()=>$(firstFocus)?.focus());
 }
 function closeOverlayDialog(restore=true){
   const overlay = $("overlay"), panel = $("winPanel");
   overlay.classList.remove("show");
   overlay.setAttribute("aria-hidden","true");
+  clearConfetti();
   if(!restore) return;
   const origin = dialogOrigins.get(panel);
   requestAnimationFrame(()=>{
@@ -3647,11 +3936,7 @@ $("btnAdmire").onclick = ()=>{
     if(!reduced) cascade(!!lastWinMilestone);
     // bring the modal back after another look — tracked so a new deal started
     // in the meantime cancels it along with the win dialog
-    cancelWinDialog();
-    winDialogTimer = setTimeout(()=>{
-      winDialogTimer = null;
-      if(won) openOverlayDialog("btnAgain");
-    }, 6000);
+    queueWinDialog(()=>openOverlayDialog("btnAgain"), 6000);
   } else if(started){
     startTimer(); // stuck dialog dismissed — back to the table to undo
   }
@@ -3895,7 +4180,11 @@ if(document.fonts && document.fonts.ready){
 // On iOS the landscape media query can update a beat before 100dvh settles.
 // Observing the board catches that second size change; the delayed fallback
 // also covers older WebViews without ResizeObserver.
-if(typeof ResizeObserver === "function") new ResizeObserver(relayoutBoard).observe(board);
+if(typeof ResizeObserver === "function"){
+  new ResizeObserver(relayoutBoard).observe(board);
+  const fanObserver = new ResizeObserver(placeWinFan);
+  fanObserver.observe($("overlay")); fanObserver.observe($("winPanel"));
+}
 window.addEventListener("orientationchange",()=>{
   relayoutBoard();
   if(orientationLayoutTimer) clearTimeout(orientationLayoutTimer);

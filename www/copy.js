@@ -75,6 +75,8 @@
     switchedToDrawOne: "Switched to draw one",
     bestTime: "Best time",
     fewestMoves: "Fewest moves",
+    newBestTime: "New best time!",
+    newFewestMoves: "Fewest moves yet!",
     freezeEarned: "Streak freeze earned",
     streakSecured: "Your streak is secured.",
     gamesWon: "Games won",
@@ -147,6 +149,8 @@
   }
 
   function winTitle(result) {
+    if (result.record === "time") return text.newBestTime;
+    if (result.record === "moves") return text.newFewestMoves;
     if (result.dailyMilestone) return `${result.dailyMilestone}th win of the day!`;
     if (result.firstWinToday) return "First win of the day!";
     return text.winFallbackTitle;

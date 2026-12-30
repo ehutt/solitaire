@@ -254,30 +254,21 @@ test("a delayed win dialog cannot reopen over a new game", () => {
   let scheduled;
   let dialogs = 0;
   const context = {
-    won: false,
-    P: { f: Array.from({ length: 4 }, () => Array(13)) },
-    stopTimer() {},
-    hapticWin() {},
-    localStorage: { removeItem() {} },
-    KEY_GAME: "game",
-    recordWin: () => ({ milestone: 0 }),
-    lastWinMilestone: 0,
-    updateHUD() {},
-    updateButtons() {},
-    reduced: false,
-    cascade() {},
-    winDialogTimer: null,
+    won: true,
     cancelWinDialog() {},
+    revealWinDialog: null,
+    winDialogQueuedAt: 0,
+    winDialogTimer: null,
+    performance: { now: () => 0 },
     setTimeout(callback, delay) {
       assert.equal(delay, 3000);
       scheduled = callback;
       return 73;
     },
-    showWin() { dialogs++; },
   };
-  const checkWin = loadFunction("checkWin", context);
+  const queueWinDialog = loadFunction("queueWinDialog", context);
 
-  checkWin();
+  queueWinDialog(() => dialogs++, 3000);
   context.won = false; // newGame has replaced the completed deal
   scheduled();
 
@@ -301,6 +292,7 @@ test("fresh games always play the shuffle sound, but restarts stay silent", () =
     recordLoss() {},
     cancelAutoPlay() {},
     cancelWinDialog() {},
+    clearConfetti() {},
     stopTimer() {},
     buildDOM() {},
     dealAnimation() {},
