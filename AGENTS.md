@@ -31,7 +31,7 @@ stray selector to out-rank.
   the interface, and Apple's New York for card ranks. Its digits
   are about 38% of the card width tall. Every rank keeps its natural width except
   the 10, which is drawn at 88% width and full height so it stays clear of its
-  suit. J and Q are drawn at .87em so their tails clear the card below. Non-Apple platforms
+  suit. J and Q are drawn at .85em so their tails clear the card below. Non-Apple platforms
   fall back through `ui-serif`, Iowan Old Style, and Georgia. The bundled faces
   do not carry pip or chess glyphs, so suits and courts fall back to `--serif`.
 - The portrait draw-three waste fan advances by 43% of a card width. The 10

@@ -576,7 +576,7 @@ test("classic courts use vector artwork while their ranks clear the tableau fan"
   assert.ok(courtRule, "classic court-symbol rule exists");
   assert.match(courtRule, /inset:calc\(var\(--cw\)\*\.5 - 1px\) -1px -1px/);
   assert.match(courtRule, /line-height:1;transform:none/);
-  assert.match(html, /\.ix\.j i,\.ix\.q i\{font-size:\.87em\}/);
+  assert.match(html, /\.ix\.j i,\.ix\.q i\{font-size:\.85em\}/);
   assert.doesNotMatch(html, /\.ix\.j i\{[^}]*transform/);
   assert.doesNotMatch(html, /ORIGINAL_MOTIF|♞|♛|♚/);
   assert.match(html, /const CLASSIC_COURT_ART = \{ j:"jack", q:"queen", k:"king" \}/);
