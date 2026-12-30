@@ -96,7 +96,8 @@ BLACK_INK = (22, 31, 34)
 RANK_DIGIT_HEIGHT = 130
 RANK_MAX_INK_HEIGHT = 138
 RANK_TOP = 9
-CORNER_SUIT_HEIGHT = 104
+CORNER_SUIT_HEIGHT = 120
+CORNER_SUIT_MAX_WIDTH = 124
 COURT_ART_TOP = 154
 # The centre suit fills the space below the index band.
 CENTER_SUIT_HEIGHT = 262
@@ -328,7 +329,7 @@ def add_rank_index(
     # Suits use one fixed size across all 52 cards, stay slightly shorter than
     # the normalized rank, and share the digits' visible vertical center.
     small_pip = fit_height(pip, CORNER_SUIT_HEIGHT)
-    max_width = 116
+    max_width = CORNER_SUIT_MAX_WIDTH
     if small_pip.width > max_width:
         scale = max_width / small_pip.width
         small_pip = small_pip.resize((max_width, round(small_pip.height * scale)), Image.Resampling.LANCZOS)

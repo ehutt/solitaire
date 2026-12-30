@@ -28,9 +28,10 @@ stray selector to out-rank.
   `--confirm-*`, `--focus-ring`). Colour literals live only in these
   declarations.
 - Classic uses Limelight for the marquee title (`--face-display`), Marcellus for
-  the interface, and Apple's New York for card ranks. New York is intentionally
-  left at its natural width. Its digits are about 39% of the card width tall; J
-  and Q are drawn at .87em so their tails clear the card below. Non-Apple platforms
+  the interface, and Apple's New York for card ranks. Its digits
+  are about 38% of the card width tall. Every rank keeps its natural width except
+  the 10, which is drawn at 88% width and full height so it stays clear of its
+  suit. J and Q are drawn at .87em so their tails clear the card below. Non-Apple platforms
   fall back through `ui-serif`, Iowan Old Style, and Georgia. The bundled faces
   do not carry pip or chess glyphs, so suits and courts fall back to `--serif`.
 - The portrait draw-three waste fan advances by 43% of a card width. The 10
@@ -40,10 +41,11 @@ stray selector to out-rank.
   sit low so they fill the space under the index band.
 - Overlapping cards carry `--card-edge`, a soft contact shadow, through the
   `fanned` class. Squared piles must not have it, or the edges add up to a halo.
-- Classic suit glyphs target about 80% of the New York digits' height, so
-  they keep clear space above the next card in a fan. Their .807em layout box is optically scaled 1.18, or 1.2 for the
-  slightly shorter spade and club. Every suit is centered in the same .72em
-  cell, so the wider club does not shift left and no suit collides with 10.
+- Classic corner suits are about 92% as tall as the digits and share their
+  vertical center. Their .947em layout box is optically scaled 1.18, or 1.2 for
+  the slightly shorter spade and club. `--suit-width` then evens out the widths,
+  because the system font's diamond is narrow and its club is wide; the center
+  suits use it too. Every suit is centered in the same .72em cell.
 - A King-to-2 column must fit every screen. Upright phones show it at the preferred
   reveal; sideways phones and some iPads compress it, never below
   `minFaceUpReveal`, and the corner marks must stay whole at that floor.

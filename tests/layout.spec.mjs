@@ -641,8 +641,10 @@ for (const cardStyle of STYLES) {
           return result;
         });
 
-        expect(fit.ratio).toBeGreaterThanOrEqual(0.53);
-        expect(Math.min(...fit.rankScales), JSON.stringify(fit)).toBeGreaterThanOrEqual(0.99);
+        expect(fit.ratio).toBeGreaterThanOrEqual(0.52);
+        // Only the 10 is drawn narrower; the Queen keeps its natural width.
+        expect(fit.rankScales[0], JSON.stringify(fit)).toBeCloseTo(0.88, 3);
+        expect(fit.rankScales[1], JSON.stringify(fit)).toBe(1);
         expect(Math.max(...fit.suitCentreOffsets), JSON.stringify(fit)).toBeLessThan(fit.cardWidth * 0.08);
         // The enlarged suit may sit close to 10, but their painted boxes must
         // remain separate in every engine and viewport.
@@ -695,9 +697,15 @@ for (const cardStyle of STYLES) {
           .toBeLessThanOrEqual(0.02);
         // WebKit is the shipped iOS engine. Chromium falls back to a serif with
         // slightly shorter figures.
-        const opticalBand = browserName === "webkit" ? [0.77, 0.83] : [0.77, 0.89];
+        const opticalBand = browserName === "webkit" ? [0.89, 0.95] : [0.89, 1.05];
         expect(Math.min(...opticalRatios), JSON.stringify(metrics)).toBeGreaterThanOrEqual(opticalBand[0]);
         expect(Math.max(...opticalRatios), JSON.stringify(metrics)).toBeLessThanOrEqual(opticalBand[1]);
+        // Evened out, no suit may look much narrower than another. The factors
+        // are tuned to the glyphs that ship on iOS.
+        if (browserName === "webkit") {
+          const widths = metrics.suits.map(suit => suit.width);
+          expect(Math.max(...widths) / Math.min(...widths), JSON.stringify(metrics)).toBeLessThanOrEqual(1.15);
+        }
         const suitCenters = metrics.suits.map(suit => suit.centerFromRight);
         expect(Math.max(...suitCenters) - Math.min(...suitCenters), JSON.stringify(metrics))
           .toBeLessThanOrEqual(0.25);
@@ -777,7 +785,7 @@ for (const cardStyle of STYLES) {
           return pile.slice(0, -1).map((card, i) => {
             const el = els.get(card.id), next = els.get(pile[i + 1].id).getBoundingClientRect().top;
             const suit = el.querySelector(".ix b span");
-            const scale = new DOMMatrix(getComputedStyle(suit).transform).a;
+            const scale = new DOMMatrix(getComputedStyle(suit).transform).d;
             const rankInk = ink(el.querySelector(".ix i"), 1), suitInk = ink(suit, scale);
             return {
               rank: card.rank,
@@ -792,7 +800,7 @@ for (const cardStyle of STYLES) {
         const detail = JSON.stringify(marks);
         for (const mark of marks) {
           expect(mark.rankTop, detail).toBeGreaterThanOrEqual(0.005);
-          expect(mark.suitClear, detail).toBeGreaterThanOrEqual(mark.compressed ? 0.02 : 0.06);
+          expect(mark.suitClear, detail).toBeGreaterThanOrEqual(mark.compressed ? 0.01 : 0.05);
           // A compressed column may lay the next card against the tail of J or Q.
           if (!mark.compressed) expect(mark.rankClear, detail).toBeGreaterThanOrEqual(0.01);
         }
