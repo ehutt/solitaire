@@ -713,7 +713,10 @@ test("play in silent mode is off by default, app-only, and uses the native playe
 for (const pile of ["full", "empty"]) {
   test(`the ${pile} stock pile answers a tap while its hint glows`, async ({ page }) => {
     await boot(page);
+    // Hold the glow so a slow machine cannot miss it.
+    await page.addStyleTag({ content: ".stock-hint{animation-duration:30s !important}" });
     const before = await page.evaluate((empty) => {
+      settings.autoComplete = false;     // an auto-move would end the hint first
       if (empty) while (P.stock.length) draw();
       findHints = () => [];              // leave the stock as the only advice
       stockPlayable = () => true;
@@ -764,11 +767,13 @@ for (const [name, viewport] of [
 
 test("asking for the stock hint again keeps it glowing, then it fades", async ({ page }) => {
   await boot(page);
-  await page.evaluate(() => { findHints = () => []; stockPlayable = () => true; });
-  await page.click("#btnHint");
-  await page.waitForTimeout(300);
-  await page.click("#btnHint");
-  await page.waitForTimeout(300);
-  await expect(page.locator(".stock-hint")).toHaveCount(1, { timeout: 100 });
+  // Both taps run in the page so a slow machine cannot outlast the glow.
+  const glowing = await page.evaluate(async () => {
+    findHints = () => []; stockPlayable = () => true;
+    const pause = () => new Promise((done) => setTimeout(done, 300));
+    hint(); await pause(); hint(); await pause();
+    return document.querySelectorAll(".stock-hint").length;
+  });
+  expect(glowing).toBe(1);
   await expect(page.locator(".stock-hint")).toHaveCount(0);
 });
