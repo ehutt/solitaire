@@ -28,18 +28,33 @@ stray selector to out-rank.
   `--confirm-*`, `--focus-ring`). Colour literals live only in these
   declarations.
 - Classic uses Limelight for the marquee title (`--face-display`), Marcellus for
-  the interface, and Apple's New York for card ranks. New York is intentionally
-  left at its natural width; the portrait waste fan reveals 46% of each card,
-  while the two-character 10 gets a smaller optical size. Non-Apple platforms
+  the interface, and Apple's New York for card ranks. Its digits
+  are about 38% of the card width tall. Every rank keeps its natural width except
+  the 10, which is drawn at 88% width and full height so it stays clear of its
+  suit. J and Q are drawn at .85em so their tails clear the card below. Non-Apple platforms
   fall back through `ui-serif`, Iowan Old Style, and Georgia. The bundled faces
   do not carry pip or chess glyphs, so suits and courts fall back to `--serif`.
-- The portrait draw-three waste fan advances by 40% of a card width. The 10
+- The portrait draw-three waste fan advances by 43% of a card width. The 10
   keeps the same height as every other New York rank; the next card may overlap
   part of its second digit, but it must remain recognizable.
-- Classic suit glyphs target 90% of the New York rank's apparent height on
-  WebKit. Their 1.12em layout box is optically scaled 1.18, or 1.2 for the
-  slightly shorter spade and club. Every suit is centered in the same .72em
-  cell, so the wider club does not shift left and no suit collides with 10.
+- Classic centre suits are 8em (8.4em for aces), about 70% of the card width, and
+  sit low so they fill the space under the index band.
+- Overlapping cards carry `--card-edge`, a soft contact shadow, through the
+  `fanned` class. Squared piles must not have it, or the edges add up to a halo.
+- Classic corner suits are about 92% as tall as the digits and share their
+  vertical center. Their .947em layout box is optically scaled 1.18, or 1.2 for
+  the slightly shorter spade and club. `--suit-width` then evens out the widths,
+  because the system font's diamond is narrow and its club is wide; the center
+  suits use it too. Every suit is centered in the same .72em cell.
+- Classic card marks use a neutral black and a deep red, set by `--ink` and
+  `--red` in its theme block. Keep the black free of any blue tint.
+- A King-to-2 column must fit every screen. Upright phones show it at the preferred
+  reveal; sideways phones and some iPads compress it toward
+  `minFaceUpReveal`, where the corner marks must stay whole. Small iPads go
+  slightly below that floor, because running off the table is worse.
+- Vintage ranks and suits are baked into the card images by
+  `assets/build-crehore-deck.py`. Its index band ends at 154 of 522 pixels, which
+  is also Vintage's preferred reveal; change them together.
 - Why: theme selectors like `body[data-card-style="…"] #sheet h3` (1,1,2)
   silently out-rank a responsive block's `#sheet h3` (1,0,1). That shipped —
   the iPad rendered phone-sized sheet titles for months and nothing flagged it.

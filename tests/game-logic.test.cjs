@@ -568,27 +568,26 @@ test("classic cards use a compact fan-safe horizontal index", () => {
   assert.ok(theme, "classic theme exists");
   assert.match(theme, /--face-card:"New York",ui-serif,"Iowan Old Style",Georgia,serif/);
   assert.match(theme, /--face-label:"Marcellus",var\(--serif\)/);
-  assert.match(theme, /--type-card-index-suit:1\.12em/);
+  assert.match(theme, /--type-card-index-suit:\.947em/);
   assert.match(indexRule, /display:flex/);
   assert.match(indexRule, /justify-content:space-between/);
   assert.match(indexRule, /font-weight:700/);
   assert.doesNotMatch(indexRule, /z-index/);
   // Face composition is sized in card-relative ems outside the theme block.
-  assert.match(html, /\.ix\{font-size:3\.2em\}/);
+  assert.match(html, /\.ix\{font-size:3\.72em\}/);
   assert.doesNotMatch(html, /\.ix\.ten\{font-size:/);
-  assert.match(html, /\.ix\.ten i\{letter-spacing:-\.04em\}/);
-  assert.doesNotMatch(html, /\.ix\.ten i\{[^}]*transform:scaleX/);
+  assert.match(html, /\.ix\.ten i\{letter-spacing:-\.05em;margin-right:-\.12em;transform:scaleX\(\.88\);transform-origin:left\}/);
   assert.match(html, /font-size:var\(--type-card-index-suit\)/);
-  assert.match(html, /\.ix b span\{\s*display:inline-block;\s*transform:scale\(var\(--suit-optical-scale,1\.18\)\)/);
-  assert.match(html, /inline-size:\.72em;text-align:center/);
-  assert.match(html, /\.mid\{font-size:5\.45em;transform:translateY\(\.15em\)\}/);
-  assert.match(html, /\.mid\.ace\{font-size:6\.05em\}/);
+  assert.match(html, /\.ix b span\{\s*display:inline-block;\s*transform:scale\(var\(--suit-optical-scale,1\.18\)\) scaleX\(var\(--suit-width,1\)\)/);
+  assert.match(html, /inline-size:\.72em;margin:-\.054em -\.052em 0 0;text-align:center/);
+  assert.match(html, /\.mid\{font-size:8em;transform:translateY\(\.175em\) scaleX\(var\(--suit-width,1\)\)\}/);
+  assert.match(html, /\.mid\.ace\{font-size:8\.4em\}/);
   assert.match(html, /\.ix b\{\s*flex:none;font-family:var\(--serif\)/);
   assert.match(html, /return `\$\{center\}<div class="ix tl\$\{indexClass\}">/);
   assert.doesNotMatch(html, /\.ix\.br|class="ix br/);
-  assert.match(html, /const minFaceUpReveal = settings\.cardStyle === "original" \? \.30 : \.24/);
-  assert.match(html, /const preferredFaceUpReveal = settings\.cardStyle === "original" \? \.32 : 142\/522/);
-  assert.match(html, /const fanOff = cw\*\.40/);
+  assert.match(html, /const minFaceUpReveal = settings\.cardStyle === "original" \? \.30 : \.28/);
+  assert.match(html, /const preferredFaceUpReveal = settings\.cardStyle === "original" \? \.32 : 154\/522/);
+  assert.match(html, /const fanOff = cw\*\.43/);
 });
 
 test("classic courts use vector artwork while their ranks clear the tableau fan", () => {
@@ -599,8 +598,8 @@ test("classic courts use vector artwork while their ranks clear the tableau fan"
   assert.match(centerRule, /align-items:center;justify-content:center/);
   assert.ok(courtRule, "classic court-symbol rule exists");
   assert.match(courtRule, /inset:calc\(var\(--cw\)\*\.5 - 1px\) -1px -1px/);
-  assert.match(courtRule, /line-height:1;transform:none;opacity:1/);
-  assert.match(html, /\.ix\.court i\{font-size:1em\}/);
+  assert.match(courtRule, /line-height:1;transform:none/);
+  assert.match(html, /\.ix\.j i,\.ix\.q i\{font-size:\.85em\}/);
   assert.doesNotMatch(html, /\.ix\.j i\{[^}]*transform/);
   assert.doesNotMatch(html, /ORIGINAL_MOTIF|♞|♛|♚/);
   assert.match(html, /const CLASSIC_COURT_ART = \{ j:"jack", q:"queen", k:"king" \}/);

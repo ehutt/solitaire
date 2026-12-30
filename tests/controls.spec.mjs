@@ -329,6 +329,66 @@ test("Classic cascade cards preserve the foundation rank font", async ({ page })
   }
 });
 
+test("Classic cascade stamps paint every mark at the size the card shows", async ({ page }) => {
+  await boot(page);
+  const marks = await page.evaluate(() => {
+    settings.cardStyle = "original";
+    document.body.dataset.cardStyle = "original";
+    for (const card of cards) card.faceUp = true;
+    layout();
+    const originalFillText = CanvasRenderingContext2D.prototype.fillText;
+    const result = [];
+    // The 10 of each suit has all three marks, and every one is scaled.
+    for (const card of cards.filter((candidate) => candidate.rank === 10)) {
+      const front = els.get(card.id).querySelector(".front");
+      const nodes = [".mid", ".ix i", ".ix b span"].map((selector) => front.querySelector(selector));
+      const painted = [];
+      CanvasRenderingContext2D.prototype.fillText = function (...args) {
+        const transform = this.getTransform();
+        const size = parseFloat(this.font.match(/([\d.]+)px/)[1]);
+        painted.push([size * transform.a, size * transform.d]);
+        return originalFillText.apply(this, args);
+      };
+      cascadeFaceRaster(card, G.cw, G.ch, 1);
+      CanvasRenderingContext2D.prototype.fillText = originalFillText;
+      nodes.forEach((node, i) => {
+        const style = getComputedStyle(node);
+        const scale = new DOMMatrix(style.transform === "none" ? "" : style.transform);
+        const size = parseFloat(style.fontSize);
+        result.push({ card: card.id, painted: painted[i], shown: [size * scale.a, size * scale.d] });
+      });
+    }
+    return result;
+  });
+  expect(marks).toHaveLength(12);
+  for (const mark of marks) {
+    expect(mark.painted[0], JSON.stringify(mark)).toBeCloseTo(mark.shown[0], 1);
+    expect(mark.painted[1], JSON.stringify(mark)).toBeCloseTo(mark.shown[1], 1);
+  }
+});
+
+test("a King-to-Ace column stays on the table on the smallest iPad", async ({ page }) => {
+  await boot(page);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  for (const style of ["original", "crehore"]) {
+    const overrun = await page.evaluate((cardStyle) => {
+      settings.cardStyle = cardStyle;
+      document.body.dataset.cardStyle = cardStyle;
+      const run = cards.filter((card) => card.suit === 0).sort((a, b) => b.rank - a.rank);
+      const rest = cards.filter((card) => card.suit !== 0);
+      rest.forEach((card) => (card.faceUp = false));
+      run.forEach((card) => (card.faceUp = true));
+      P.t = [[...rest.slice(0, 6), ...run], [], [], [], [], [], []];
+      P.f = [[], [], [], []];
+      P.waste = [];
+      P.stock = rest.slice(6);
+      layout();
+      return run.at(-1).y + G.ch - G.bh;
+    }, style);
+    expect(overrun, style).toBeLessThanOrEqual(0);
+  }
+});
+
 test("Classic cascade stamps carry the ink and artwork of their DOM faces", async ({ page }) => {
   await boot(page);
 

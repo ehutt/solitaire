@@ -606,8 +606,8 @@ for (const cardStyle of STYLES) {
           const result = {
             ratio: fontSize / G.cw,
             cardWidth: G.cw,
-            fanFloor: G.landscape ? null : G.cw * 0.395,
-            fanCeiling: G.landscape ? null : G.cw * 0.405,
+            fanFloor: G.landscape ? null : G.cw * 0.425,
+            fanCeiling: G.landscape ? null : G.cw * 0.435,
             rankWidths: measurements.map(({ rankBox }) => rankBox.width),
             suitCentreOffsets: measurements.map(({ rankBox, suitBox }) =>
               Math.abs((suitBox.top + suitBox.height / 2) - (rankBox.top + rankBox.height / 2))),
@@ -644,8 +644,10 @@ for (const cardStyle of STYLES) {
           return result;
         });
 
-        expect(fit.ratio).toBeGreaterThanOrEqual(0.44);
-        expect(Math.min(...fit.rankScales), JSON.stringify(fit)).toBeGreaterThanOrEqual(0.99);
+        expect(fit.ratio).toBeGreaterThanOrEqual(0.52);
+        // Only the 10 is drawn narrower; the Queen keeps its natural width.
+        expect(fit.rankScales[0], JSON.stringify(fit)).toBeCloseTo(0.88, 3);
+        expect(fit.rankScales[1], JSON.stringify(fit)).toBe(1);
         expect(Math.max(...fit.suitCentreOffsets), JSON.stringify(fit)).toBeLessThan(fit.cardWidth * 0.08);
         // The enlarged suit may sit close to 10, but their painted boxes must
         // remain separate in every engine and viewport.
@@ -660,6 +662,18 @@ for (const cardStyle of STYLES) {
         expect(Math.min(...fit.fanVisibleRankRatios), JSON.stringify(fit))
           .toBeGreaterThanOrEqual(0.65);
         expect(fit.tableauQueenClearance, JSON.stringify(fit)).toBeGreaterThanOrEqual(fit.tableauClearanceFloor);
+      });
+
+      testClassic("Classic corner suits share one center line at every rank", async ({ page }) => {
+        const centers = await page.evaluate(() => cards.map(card => {
+          const element = els.get(card.id);
+          element.classList.remove("down");
+          const suit = element.querySelector(".ix b span").getBoundingClientRect();
+          const index = element.querySelector(".ix").getBoundingClientRect();
+          return { rank: card.rank, suit: card.suit, center: index.right - suit.left - suit.width / 2 };
+        }));
+        const values = centers.map(({ center }) => center);
+        expect(Math.max(...values) - Math.min(...values), JSON.stringify(centers)).toBeLessThanOrEqual(0.25);
       });
 
       testClassic("Classic suit symbols expose comparable optical bounds", async ({ page, browserName }) => {
@@ -677,7 +691,7 @@ for (const cardStyle of STYLES) {
               height: (measure.actualBoundingBoxAscent + measure.actualBoundingBoxDescent) * transform.d
             };
           };
-          const rankCard = cards.find(card => card.rank === 12);
+          const rankCard = cards.find(card => card.rank === 8);
           const rank = ink(els.get(rankCard.id).querySelector(".ix i"));
           const suits = SUITS.map((glyph, suit) => {
             const card = cards.find(candidate => candidate.suit === suit);
@@ -696,11 +710,17 @@ for (const cardStyle of STYLES) {
         const opticalRatios = metrics.suits.map(suit => suit.height / metrics.rank.height);
         expect(Math.max(...opticalRatios) - Math.min(...opticalRatios), JSON.stringify(metrics))
           .toBeLessThanOrEqual(0.02);
-        // WebKit is the shipped iOS engine. Chromium's different fallback font
-        // metrics render the same CSS about three percentage points shorter.
-        const opticalBand = browserName === "webkit" ? [0.88, 0.91] : [0.85, 0.89];
+        // WebKit is the shipped iOS engine. Chromium falls back to a serif with
+        // slightly shorter figures.
+        const opticalBand = browserName === "webkit" ? [0.89, 0.95] : [0.89, 1.05];
         expect(Math.min(...opticalRatios), JSON.stringify(metrics)).toBeGreaterThanOrEqual(opticalBand[0]);
         expect(Math.max(...opticalRatios), JSON.stringify(metrics)).toBeLessThanOrEqual(opticalBand[1]);
+        // Evened out, no suit may look much narrower than another. The factors
+        // are tuned to the glyphs that ship on iOS.
+        if (browserName === "webkit") {
+          const widths = metrics.suits.map(suit => suit.width);
+          expect(Math.max(...widths) / Math.min(...widths), JSON.stringify(metrics)).toBeLessThanOrEqual(1.15);
+        }
         const suitCenters = metrics.suits.map(suit => suit.centerFromRight);
         expect(Math.max(...suitCenters) - Math.min(...suitCenters), JSON.stringify(metrics))
           .toBeLessThanOrEqual(0.25);
@@ -716,6 +736,89 @@ for (const cardStyle of STYLES) {
           }));
         expect(Math.min(...tenClearances), JSON.stringify({ metrics, tenClearances }))
           .toBeGreaterThan(0);
+      });
+
+      // A King-to-2 run on a bare column. Upright phones have the room to show it
+      // at the preferred reveal; elsewhere it may compress, but only to the floor.
+      test("a King-to-2 column fits above the bottom of the table", async ({ page }) => {
+        const run = await page.evaluate(() => {
+          const pile = [];
+          for (let rank = 13; rank >= 2; rank--) pile.push(cards.find(c => c.suit === 0 && c.rank === rank));
+          const rest = cards.filter(c => !pile.includes(c));
+          rest.forEach(c => c.faceUp = false);
+          pile.forEach(c => c.faceUp = true);
+          P.t = [pile, [], [], [], [], [], []];
+          P.f = [[], [], [], []];
+          P.waste = [];
+          P.stock = rest;
+          layout();
+          return {
+            bottom: pile.at(-1).y + G.ch,
+            reveal: (pile[1].y - pile[0].y) / G.ch,
+            floor: G.minFaceUpReveal,
+            preferred: G.preferredFaceUpReveal,
+            boardHeight: G.bh
+          };
+        });
+        expect(run.bottom).toBeLessThanOrEqual(run.boardHeight - 4);
+        expect(run.reveal).toBeGreaterThanOrEqual(run.floor - 0.0001);
+        if (viewport.name === "iPhone portrait") expect(run.reveal).toBeCloseTo(run.preferred, 4);
+      });
+
+      testClassic("Classic corner marks keep clear of the next card in a column", async ({ page }, testInfo) => {
+        const marks = await page.evaluate(() => {
+          const context = document.createElement("canvas").getContext("2d");
+          // Painted bounds, from the text's own baseline.
+          const ink = (element, optical) => {
+            const style = getComputedStyle(element);
+            context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const measure = context.measureText(element.textContent);
+            const box = element.getBoundingClientRect();
+            const probe = document.createElement("span");
+            probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+            element.appendChild(probe);
+            const baseline = probe.getBoundingClientRect().top;
+            probe.remove();
+            const bottom = baseline + measure.actualBoundingBoxDescent * optical;
+            return { top: baseline - measure.actualBoundingBoxAscent * optical, bottom, box };
+          };
+          const pile = [];
+          for (let rank = 13; rank >= 2; rank--) pile.push(cards.find(c => c.suit === (rank % 2 ? 0 : 3) && c.rank === rank));
+          const rest = cards.filter(c => !pile.includes(c));
+          for (const el of els.values()) {
+            el.style.transition = "none";
+            el.querySelector(".in").style.transition = "none";
+          }
+          rest.forEach(c => c.faceUp = false);
+          pile.forEach(c => c.faceUp = true);
+          P.t = [pile, [], [], [], [], [], []];
+          P.f = [[], [], [], []];
+          P.waste = [];
+          P.stock = rest;
+          layout();
+          for (const c of cards) els.get(c.id).classList.toggle("down", !c.faceUp);
+          return pile.slice(0, -1).map((card, i) => {
+            const el = els.get(card.id), next = els.get(pile[i + 1].id).getBoundingClientRect().top;
+            const suit = el.querySelector(".ix b span");
+            const scale = new DOMMatrix(getComputedStyle(suit).transform).d;
+            const rankInk = ink(el.querySelector(".ix i"), 1), suitInk = ink(suit, scale);
+            return {
+              rank: card.rank,
+              rankTop: (rankInk.top - el.getBoundingClientRect().top) / G.cw,
+              rankClear: (next - rankInk.bottom) / G.cw,
+              suitClear: (next - suitInk.bottom) / G.cw,
+              compressed: (pile[1].y - pile[0].y) / G.ch < G.preferredFaceUpReveal - 0.001
+            };
+          });
+        });
+        await page.screenshot({ path: testInfo.outputPath("classic-king-to-2.png") });
+        const detail = JSON.stringify(marks);
+        for (const mark of marks) {
+          expect(mark.rankTop, detail).toBeGreaterThanOrEqual(0.005);
+          expect(mark.suitClear, detail).toBeGreaterThanOrEqual(mark.compressed ? 0.01 : 0.05);
+          // A compressed column may lay the next card against the tail of J or Q.
+          if (!mark.compressed) expect(mark.rankClear, detail).toBeGreaterThanOrEqual(0.01);
+        }
       });
 
       testClassic("Classic court artwork stays inside the card face", async ({ page }) => {

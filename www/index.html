@@ -194,6 +194,9 @@
        this to change how heavy the index reads; 0 is "whatever the face and
        the browser's synthetic bold give you". */
     --card-rank-stroke:0;
+    --card-shadow:0 1px 2px rgba(0,0,0,.35), 0 3px 8px rgba(0,0,0,.22);
+    /* The soft contact shadow round a card that overlaps another. */
+    --card-edge:0 0 1px rgba(46,30,14,.55), 0 -1px 3px rgba(46,30,14,.34);
     --face-title:var(--serif);     /* sheet, stats, and group headings */
     --face-label:var(--ui);        /* chips and control-rail labels */
     --face-figures:Georgia,var(--serif);
@@ -248,11 +251,13 @@
        figures a narrow tableau reveal needs. ui-serif keeps the role intact
        on platforms that do not ship Apple's face. */
     --face-display:"Limelight",var(--serif);
+    --card-edge:0 0 1px rgba(46,30,14,.3), 0 -1px 3px rgba(46,30,14,.17);
     --face-card:"New York",ui-serif,"Iowan Old Style",Georgia,serif;
     --card-rank-stroke:0;
     /* Keep a compact layout box beside 10; the glyph itself is optically scaled
        below because the fallback suit face draws smaller than New York. */
-    --type-card-index-suit:1.12em;
+    --red:#b01a14; --ink:#101010; /* card marks: a deep red and a neutral black */
+    --type-card-index-suit:.947em;
     --face-label:"Marcellus",var(--serif);
     --face-title:"Marcellus",var(--serif);
     --face-sheet:"Marcellus",var(--serif);
@@ -373,8 +378,12 @@
     position:absolute;inset:0;border-radius:calc(var(--cw)*0.085);
     overflow:hidden;
     backface-visibility:hidden;-webkit-backface-visibility:hidden;
-    box-shadow:0 1px 2px rgba(0,0,0,.35), 0 3px 8px rgba(0,0,0,.22);
+    box-shadow:var(--card-shadow);
   }
+  /* A covering card darkens the card it lies on, just along its edge, so a
+     column reads as separate cards. Only fanned cards carry it: in a squared
+     pile every card would repeat it and the edges would add up to a halo. */
+  .card.fanned .face{box-shadow:var(--card-edge),var(--card-shadow)}
   .front{
     background:var(--paper);
     border:0;
@@ -395,21 +404,34 @@
      theme choices, so they live here as one declaration each rather than inside
      the Classic block — nothing overrides them and nothing needs to. */
   .ix,.mid,.bk{display:none}
-  .ix{font-size:3.2em}
-  .ix i,.ix.court i{font-size:1em}
-  .ix.ten i{letter-spacing:-.04em}
+  .ix{font-size:3.72em}
+  .ix i{font-size:1em}
+  /* New York hangs a tail under J and Q. Drawn slightly smaller, the whole
+     letter stays clear of the card below. */
+  .ix.j i,.ix.q i{font-size:.85em}
+  /* New York's 10 is far wider than any other rank. Its height and weight stay,
+     and the width is drawn in until its 0 is about as wide as an 8.
+     The margin gives back the width the transform saves, which would otherwise
+     push the suit out of line. */
+  .ix.ten i{letter-spacing:-.05em;margin-right:-.12em;transform:scaleX(.88);transform-origin:left}
   .ix b{
     font-size:var(--type-card-index-suit);
-    inline-size:.72em;text-align:center;
+    inline-size:.72em;margin:-.054em -.052em 0 0;text-align:center;
   }
   .ix b span{
     display:inline-block;
-    transform:scale(var(--suit-optical-scale,1.18));transform-origin:center;
+    transform:scale(var(--suit-optical-scale,1.18)) scaleX(var(--suit-width,1));
+    transform-origin:center;
   }
   /* Apple Symbols draws spades and clubs a shade shorter than the round suits. */
   .ix b[data-suit="0"],.ix b[data-suit="3"]{--suit-optical-scale:1.2}
-  .mid{font-size:5.45em;transform:translateY(.15em)}
-  .mid.ace{font-size:6.05em}
+  /* The system font draws a narrow diamond and a wide club. These even the four
+     suits out, so none looks smaller or off-center beside the others. */
+  [data-suit="0"]{--suit-width:1.1}
+  [data-suit="2"]{--suit-width:1.17}
+  [data-suit="3"]{--suit-width:.95}
+  .mid{font-size:8em;transform:translateY(.175em) scaleX(var(--suit-width,1))}
+  .mid.ace{font-size:8.4em}
   .court-art{
     display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom;
   }
@@ -446,7 +468,7 @@
      playing-card scan and prevents fanned piles becoming a wall of glyphs. */
   body[data-card-style="original"] .ix{
     position:absolute;left:calc(var(--cw)*.045);right:calc(var(--cw)*.045);
-    display:flex;align-items:center;justify-content:space-between;
+    display:flex;align-items:flex-start;justify-content:space-between;
     line-height:.82;font-weight:700;letter-spacing:-.025em;
   }
   /* Let New York keep its natural proportions. The two-character 10 keeps the
@@ -458,18 +480,17 @@
   body[data-card-style="original"] .ix b{
     flex:none;font-family:var(--serif);font-weight:700;line-height:.82;
   }
-  body[data-card-style="original"] .ix.tl{top:calc(var(--cw)*.02)}
+  body[data-card-style="original"] .ix.tl{top:calc(var(--cw)*-.002)}
   /* Centre pips sit a touch low, matching the index suit. Court artwork starts
      below the index band and uses the full card width; each SVG owns the same
      approved side-edge crop, so every rank and suit keeps one scale. */
   body[data-card-style="original"] .mid{
     position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-    pointer-events:none;opacity:.95;
+    pointer-events:none;
   }
-  body[data-card-style="original"] .mid.ace{opacity:1}
   body[data-card-style="original"] .mid.court{
     inset:calc(var(--cw)*.5 - 1px) -1px -1px;
-    line-height:1;transform:none;opacity:1;
+    line-height:1;transform:none;
   }
   /* Club-rail buttons: emoji icons retired; Marcellus capitals on a dark pill
      with the same brass hairline as the stat chips. */
@@ -1099,6 +1120,7 @@
     --vintage-ink:#efd9a4; --vintage-ink-strong:#f6e3b2; --vintage-ink-mid:#ceb077;
     --vintage-ink-rgb:239,217,164; --vintage-rule-rgb:222,184,112;
     --vintage-slot-rgb:215,174,99; --vintage-shadow-rgb:38,4,8;
+    --card-shadow:0 1px 1.25px rgba(var(--vintage-shadow-rgb),.2),0 2px 2.5px rgba(var(--vintage-shadow-rgb),.07);
     --vintage-wash-rgb:42,3,8; --vintage-button-rgb:237,202,133;
     --vintage-paper-ink:#4c1718; --vintage-paper-ink-mid:#76534a;
     --vintage-paper-ink-rgb:76,23,24;
@@ -1221,9 +1243,6 @@
   }
   body[data-card-style="crehore"] .ph[data-slot^="f"]{
     border-color:rgba(var(--vintage-slot-rgb),.3);
-  }
-  body[data-card-style="crehore"] .face{
-    box-shadow:0 1px 1.25px rgba(var(--vintage-shadow-rgb),.2),0 2px 2.5px rgba(var(--vintage-shadow-rgb),.07);
   }
   /* Stock cards overlap exactly, so their individual shadows otherwise stack
      into one artificially heavy halo around the deck. */
@@ -2106,9 +2125,9 @@ function originalFaceHTML(card){
   const court = card.rank>=11 ? ["j","q","k"][card.rank-11] : "";
   const indexClass = card.rank===10 ? " ten" : court ? ` court ${court}` : "";
   let center;
-  if(card.rank === 1) center = `<div class="mid ace">${suit}</div>`;
+  if(card.rank === 1) center = `<div class="mid ace" data-suit="${card.suit}">${suit}</div>`;
   else if(court) center = `<div class="mid court ${court}"><img class="court-art" src="assets/cards/classic/courts/${CLASSIC_COURT_SUITS[card.suit]}-${CLASSIC_COURT_ART[court]}.svg" alt="" decoding="sync" draggable="false"></div>`;
-  else center = `<div class="mid">${suit}</div>`;
+  else center = `<div class="mid" data-suit="${card.suit}">${suit}</div>`;
   /* Paint the index after the centre art instead of promoting it with z-index.
      WKWebView can composite a promoted child through its parent's hidden back
      face, leaking a face-down card's value onto the card back. */
@@ -2142,10 +2161,10 @@ function computeGeometry(){
     roomyTablet ? 142 : 124
   );
   // A complete K-through-2 face-up run must fit without hiding its indices.
-  // Vintage reveals through its 142px artwork boundary. Classic needs a
+  // Vintage reveals through its 154px artwork boundary. Classic needs a
   // slightly roomier fan so serif court ranks remain fully visible.
-  const minFaceUpReveal = settings.cardStyle === "original" ? .30 : .24;
-  const preferredFaceUpReveal = settings.cardStyle === "original" ? .32 : 142/522;
+  const minFaceUpReveal = settings.cardStyle === "original" ? .30 : .28;
+  const preferredFaceUpReveal = settings.cardStyle === "original" ? .32 : 154/522;
   const heightRows = landscape ? 1 + 11*minFaceUpReveal : 2.35;
   const chByHeight = (bh - topY - (landscape ? 18 : 10)) / heightRows;
   if(chByHeight > 0) cw = Math.min(cw, chByHeight / 1.45);
@@ -2180,14 +2199,19 @@ function computeGeometry(){
     left = sideLeft + cw + lane;
   }
   const xs = i => left + i*step;
-  const tabY = landscape ? topY : topY + ch + gap*1.8;
+  // Portrait sets the columns apart from the top row, but only with room that a
+  // King-to-2 column leaves over, so no phone squeezes that pile to pay for
+  // the space.
+  const rowGapMin = gap*1.8;
+  const rowGapRoom = bh - 10 - topY - ch*(2 + 11*preferredFaceUpReveal);
+  const rowGap = Math.max(rowGapMin, Math.min(cw*.28, rowGapRoom));
+  const tabY = landscape ? topY : topY + ch + rowGap;
   let slotPos, wasteFanReveal = 0;
   if(landscape){
     const stockY = Math.max(topY, (bh-ch)/2);
-    // Drawn cards open directly above the right-side stock. Classic spends the
-    // available height on a larger three-card fan so each enlarged rank remains
-    // exposed; Vintage keeps its compact artwork fan.
-    const wantedWasteReveal = settings.cardStyle === "original" ? .30 : .12;
+    // Drawn cards open directly above the right-side stock. Both styles spend
+    // the available height on the three-card fan so each rank stays readable.
+    const wantedWasteReveal = settings.cardStyle === "original" ? .30 : .28;
     const availableWasteReveal = (stockY-topY-gap-ch)/(2*ch);
     wasteFanReveal = Math.max(.12,Math.min(wantedWasteReveal,availableWasteReveal));
     const wasteY = Math.max(topY,stockY-ch*(1+2*wasteFanReveal)-gap);
@@ -2324,7 +2348,7 @@ function layout(){
   }
   // Stock cards occupy the exact same position. Track them separately so the
   // table theme can avoid multiplying one shadow by every card in the pile.
-  for(const card of cards) els.get(card.id)?.classList.remove("stock-card");
+  for(const card of cards) els.get(card.id)?.classList.remove("stock-card","fanned");
   const [stockX,stockY] = slotPos.stock;
   P.stock.forEach((card,i)=>{
     els.get(card.id)?.classList.add("stock-card");
@@ -2337,8 +2361,9 @@ function layout(){
   // New York stays at its natural width and the 10 keeps the same height as the
   // other ranks. A compact portrait fan leaves enough of its second digit to
   // read while avoiding the loose spacing of a second row across the table.
-  const fanOff = cw*.40;
+  const fanOff = cw*.43;
   const [wasteX,wasteY] = slotPos.waste;
+  P.waste.slice(-fanN).forEach(card=>els.get(card.id)?.classList.add("fanned"));
   P.waste.forEach((card,i)=>{
     const fromTop = n-1-i;                       // 0 = top card
     if(landscape){
@@ -2358,7 +2383,7 @@ function layout(){
   const availH = bh - tabY - (landscape ? 18 : 10);
   for(let c=0;c<7;c++){
     const pile = P.t[c];
-    let offDown = ch*(landscape ? 0.12 : 0.15);
+    let offDown = ch*0.12;
     let offUp = ch*preferredFaceUpReveal;
     let upGaps = 0, downGaps = 0;
     pile.forEach((card,i)=>{
@@ -2385,10 +2410,11 @@ function layout(){
     const hardTotal = bh - tabY - ch - 4;
     if(upGaps*offUp + downGaps*offDown > hardTotal){
       offDown = 0;                    // backs carry nothing; stack them flat
-      offUp = Math.max(hardTotal/upGaps, ch*minFaceUpReveal*.9);
+      offUp = Math.max(hardTotal/upGaps, ch*minFaceUpReveal*.8);
     }
     let y = tabY;
     pile.forEach((card,i)=>{
+      els.get(card.id)?.classList.add("fanned");
       place(card, xs(c), y, 10+i);
       y += card.faceUp?offUp:offDown;
     });
@@ -3675,25 +3701,30 @@ function paintCanvasBackground(ctx, style, w, h){
   ctx.fillStyle = grad; ctx.fillRect(0,0,w,h);
 }
 function cascadeCanvasFont(style){
-  const transform = style.transform === "none" ? new DOMMatrix() : new DOMMatrix(style.transform);
-  const scale = Math.hypot(transform.a,transform.b) || 1;
-  const size = parseFloat(style.fontSize)*scale;
-  return `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`;
+  return `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
 }
-// Text is placed by the box its DOM twin occupies: with textBaseline "middle"
-// the em box centres on the line box exactly as the browser lays it out.
+// Text is placed by the box its DOM twin occupies. The browser centres a font's
+// ascent and descent on the line box, which fixes the baseline.
 function paintCanvasText(ctx, node, origin, text, align){
   const style = getComputedStyle(node), r = node.getBoundingClientRect();
   const x = align === "left" ? r.left : align === "right" ? r.right : (r.left+r.right)/2;
   ctx.save();
-  ctx.font = cascadeCanvasFont(style); ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.font = cascadeCanvasFont(style); ctx.textAlign = align;
   ctx.globalAlpha = parseFloat(style.opacity);
   ctx.fillStyle = style.color;
-  ctx.fillText(text, x-origin.left, (r.top+r.bottom)/2-origin.top);
+  ctx.translate(x-origin.left, (r.top+r.bottom)/2-origin.top);
+  // The context carries the mark's own scale, so the font size stays unscaled.
+  if(style.transform !== "none"){
+    const scale = new DOMMatrix(style.transform);
+    ctx.scale(scale.a, scale.d);
+  }
+  const metrics = ctx.measureText(text);
+  const baseline = (metrics.fontBoundingBoxAscent-metrics.fontBoundingBoxDescent)/2;
+  ctx.fillText(text, 0, baseline);
   const stroke = parseFloat(style.webkitTextStrokeWidth);
   if(stroke > 0){
     ctx.lineWidth = stroke; ctx.lineJoin = "round"; ctx.strokeStyle = style.webkitTextStrokeColor || style.color;
-    ctx.strokeText(text, x-origin.left, (r.top+r.bottom)/2-origin.top);
+    ctx.strokeText(text, 0, baseline);
   }
   ctx.restore();
 }
