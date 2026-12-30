@@ -245,11 +245,12 @@
        figures a narrow tableau reveal needs. ui-serif keeps the role intact
        on platforms that do not ship Apple's face. */
     --face-display:"Limelight",var(--serif);
+    --card-edge:0 0 1px rgba(46,30,14,.3), 0 -1px 3px rgba(46,30,14,.17);
     --face-card:"New York",ui-serif,"Iowan Old Style",Georgia,serif;
     --card-rank-stroke:0;
     /* Keep a compact layout box beside 10; the glyph itself is optically scaled
        below because the fallback suit face draws smaller than New York. */
-    --type-card-index-suit:1.12em;
+    --type-card-index-suit:.807em;
     --face-label:"Marcellus",var(--serif);
     --face-title:"Marcellus",var(--serif);
     --face-sheet:"Marcellus",var(--serif);
@@ -391,12 +392,15 @@
      theme choices, so they live here as one declaration each rather than inside
      the Classic block — nothing overrides them and nothing needs to. */
   .ix,.mid,.bk{display:none}
-  .ix{font-size:3.2em}
-  .ix i,.ix.court i{font-size:1em}
+  .ix{font-size:3.82em}
+  .ix i{font-size:1em}
+  /* New York hangs a tail under J and Q. Drawn slightly smaller, the whole
+     letter stays clear of the card below. */
+  .ix.j i,.ix.q i{font-size:.87em}
   .ix.ten i{letter-spacing:-.04em}
   .ix b{
     font-size:var(--type-card-index-suit);
-    inline-size:.72em;text-align:center;
+    inline-size:.72em;margin-top:.044em;text-align:center;
   }
   .ix b span{
     display:inline-block;
@@ -442,7 +446,7 @@
      playing-card scan and prevents fanned piles becoming a wall of glyphs. */
   body[data-card-style="original"] .ix{
     position:absolute;left:calc(var(--cw)*.045);right:calc(var(--cw)*.045);
-    display:flex;align-items:center;justify-content:space-between;
+    display:flex;align-items:flex-start;justify-content:space-between;
     line-height:.82;font-weight:700;letter-spacing:-.025em;
   }
   /* Let New York keep its natural proportions. The two-character 10 keeps the
@@ -454,7 +458,7 @@
   body[data-card-style="original"] .ix b{
     flex:none;font-family:var(--serif);font-weight:700;line-height:.82;
   }
-  body[data-card-style="original"] .ix.tl{top:calc(var(--cw)*.02)}
+  body[data-card-style="original"] .ix.tl{top:calc(var(--cw)*-.01)}
   /* Centre pips sit a touch low, matching the index suit. Court artwork starts
      below the index band and uses the full card width; each SVG owns the same
      approved side-edge crop, so every rank and suit keeps one scale. */
@@ -2089,10 +2093,10 @@ function computeGeometry(){
     roomyTablet ? 142 : 124
   );
   // A complete K-through-2 face-up run must fit without hiding its indices.
-  // Vintage reveals through its 142px artwork boundary. Classic needs a
+  // Vintage reveals through its 154px artwork boundary. Classic needs a
   // slightly roomier fan so serif court ranks remain fully visible.
-  const minFaceUpReveal = settings.cardStyle === "original" ? .30 : .24;
-  const preferredFaceUpReveal = settings.cardStyle === "original" ? .32 : 142/522;
+  const minFaceUpReveal = settings.cardStyle === "original" ? .30 : .27;
+  const preferredFaceUpReveal = settings.cardStyle === "original" ? .34 : 154/522;
   const heightRows = landscape ? 1 + 11*minFaceUpReveal : 2.35;
   const chByHeight = (bh - topY - (landscape ? 18 : 10)) / heightRows;
   if(chByHeight > 0) cw = Math.min(cw, chByHeight / 1.45);
@@ -2128,19 +2132,18 @@ function computeGeometry(){
   }
   const xs = i => left + i*step;
   // Portrait sets the columns apart from the top row, but only with room that a
-  // full King-to-Ace column leaves over, so a short phone never squeezes its
-  // longest pile to pay for the space.
+  // King-to-2 column leaves over, so no phone squeezes that pile to pay for
+  // the space.
   const rowGapMin = gap*1.8;
-  const rowGapRoom = bh - 10 - topY - ch*(2 + 12*preferredFaceUpReveal);
+  const rowGapRoom = bh - 10 - topY - ch*(2 + 11*preferredFaceUpReveal);
   const rowGap = Math.max(rowGapMin, Math.min(cw*.28, rowGapRoom));
   const tabY = landscape ? topY : topY + ch + rowGap;
   let slotPos, wasteFanReveal = 0;
   if(landscape){
     const stockY = Math.max(topY, (bh-ch)/2);
-    // Drawn cards open directly above the right-side stock. Classic spends the
-    // available height on a larger three-card fan so each enlarged rank remains
-    // exposed; Vintage keeps its compact artwork fan.
-    const wantedWasteReveal = settings.cardStyle === "original" ? .30 : .12;
+    // Drawn cards open directly above the right-side stock. Both styles spend
+    // the available height on the three-card fan so each rank stays readable.
+    const wantedWasteReveal = settings.cardStyle === "original" ? .30 : .27;
     const availableWasteReveal = (stockY-topY-gap-ch)/(2*ch);
     wasteFanReveal = Math.max(.12,Math.min(wantedWasteReveal,availableWasteReveal));
     const wasteY = Math.max(topY,stockY-ch*(1+2*wasteFanReveal)-gap);
@@ -2273,7 +2276,7 @@ function layout(){
   // New York stays at its natural width and the 10 keeps the same height as the
   // other ranks. A compact portrait fan leaves enough of its second digit to
   // read while avoiding the loose spacing of a second row across the table.
-  const fanOff = cw*.40;
+  const fanOff = cw*.43;
   const [wasteX,wasteY] = slotPos.waste;
   P.waste.slice(-fanN).forEach(card=>els.get(card.id)?.classList.add("fanned"));
   P.waste.forEach((card,i)=>{

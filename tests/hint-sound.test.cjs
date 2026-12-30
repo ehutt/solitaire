@@ -119,18 +119,18 @@ test("landscape geometry reserves side lanes and fits a full face-up run", () =>
     "stock keeps extra separation right of tableau",
   );
   assert.equal(context.G.slotPos.waste[0], context.G.slotPos.stock[0], "waste opens in the right stock rail");
-  assert.ok(context.G.slotPos.waste[1]+context.G.ch*1.24 <= context.G.slotPos.stock[1], "draw-three waste fan stays above stock");
+  assert.ok(context.G.slotPos.waste[1]+context.G.ch*(1+2*context.G.wasteFanReveal) <= context.G.slotPos.stock[1], "draw-three waste fan stays above stock");
   assert.ok(Math.abs(context.G.slotPos.stock[1] - (360-context.G.ch)/2) < 1);
   assert.ok(context.G.slotPos.f1[1] >= context.G.slotPos.f0[1]+context.G.ch+3, "foundation cards have a visible gap");
   assert.ok(context.G.slotPos.f3[1]+context.G.ch <= 360-context.G.topY+.01, "foundation rail fits vertically");
-  assert.ok(context.G.minFaceUpReveal >= (14+108)/522, "face-up reveal clears the vintage index band");
-  assert.ok(Math.abs(context.G.preferredFaceUpReveal-142/522) < .0001, "normal reveal ends at the court-art boundary");
+  assert.ok(context.G.minFaceUpReveal >= (9+130)/522, "face-up reveal clears the vintage index band");
+  assert.ok(Math.abs(context.G.preferredFaceUpReveal-154/522) < .0001, "normal reveal ends at the court-art boundary");
   assert.ok(context.G.ch*(1+11*context.G.minFaceUpReveal) <= 360-context.G.topY-18+.01, "K-through-2 indices fit vertically");
 
   context.settings.cardStyle = "original";
   computeGeometry();
   assert.equal(context.G.minFaceUpReveal, .30, "compressed Classic fans still reveal the entire index");
-  assert.equal(context.G.preferredFaceUpReveal, .32, "normal Classic fans leave extra room around court ranks");
+  assert.equal(context.G.preferredFaceUpReveal, .34, "normal Classic fans leave extra room around court ranks");
   assert.ok(context.G.ch*(1+11*context.G.minFaceUpReveal) <= 360-context.G.topY-18+.01, "Classic K-through-2 indices fit vertically");
   assert.match(functionSource("layout"), /offUp = ch\*preferredFaceUpReveal/);
   assert.match(properties["--cw"], /px$/);
@@ -286,8 +286,8 @@ test("a delayed win dialog cannot reopen over a new game", () => {
 
 test("vintage ranks use the bold font face below the rounded top edge", () => {
   assert.match(deckBuilder, /RANK_FONT_INDEX = 1\s+# Baskerville Bold/);
-  assert.match(deckBuilder, /index_y = 14/);
-  assert.match(deckBuilder, /art_top = 142/);
+  assert.match(deckBuilder, /RANK_TOP = 9\n/);
+  assert.match(deckBuilder, /COURT_ART_TOP = 154\n/);
 });
 
 test("fresh games always play the shuffle sound, but restarts stay silent", () => {

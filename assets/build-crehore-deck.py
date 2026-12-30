@@ -91,8 +91,17 @@ COURT_PIP_CORNERS = {
 
 RED_INK = (210, 49, 34)
 BLACK_INK = (22, 31, 34)
-RANK_VISIBLE_HEIGHT = 108
-CORNER_SUIT_HEIGHT = 102
+# Every rank shares one digit height. Q and J hang a tail below the baseline, so
+# they are capped by total ink instead; the next card in a fan starts at 154.
+RANK_DIGIT_HEIGHT = 130
+RANK_MAX_INK_HEIGHT = 138
+RANK_TOP = 9
+CORNER_SUIT_HEIGHT = 104
+COURT_ART_TOP = 154
+# The centre suit fills the space below the index band.
+CENTER_SUIT_HEIGHT = 262
+CENTER_SUIT_MAX_WIDTH = 246
+CENTER_SUIT_Y = 352
 
 
 def parse_args() -> argparse.Namespace:
@@ -281,19 +290,14 @@ def make_paper(plain_scan: Image.Image, seed: int) -> Image.Image:
     return crop.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).convert("RGBA")
 
 
-def rank_font(
-    font_path: Path,
-    rank: str,
-) -> ImageFont.FreeTypeFont:
-    # Size by visible ink rather than nominal points. Baskerville's lining
-    # numerals then render every rank at the same perceived height, including
-    # the 2 and 10 that were much shorter in Big Caslon's old-style figures.
-    max_width = 160 if rank == "10" else 124
-    size = 200
+def rank_font(font_path: Path, rank: str) -> ImageFont.FreeTypeFont:
+    """Size by visible ink: one digit height, with tailed letters kept in the band."""
+    size = 300
     while size > 20:
         font = ImageFont.truetype(str(font_path), size=size, index=RANK_FONT_INDEX)
-        left, top, right, bottom = font.getbbox(rank)
-        if right - left <= max_width and bottom - top <= RANK_VISIBLE_HEIGHT:
+        _, digit_top, _, digit_bottom = font.getbbox("8")
+        _, top, _, bottom = font.getbbox(rank)
+        if digit_bottom - digit_top <= RANK_DIGIT_HEIGHT and bottom - top <= RANK_MAX_INK_HEIGHT:
             return font
         size -= 1
     return ImageFont.truetype(str(font_path), size=20, index=RANK_FONT_INDEX)
@@ -313,7 +317,7 @@ def add_rank_index(
 
     # Anchor the bold Baskerville ink below the rounded top edge while keeping
     # its full height inside the fan-safe band shared by stacked cards.
-    index_y = 14
+    index_y = RANK_TOP
     # Align the visible ink to the edge. This compensates for glyphs such as
     # Baskerville's J, whose swash extends left of the font's logical origin.
     unaligned_box = draw.textbbox((10, index_y), text, font=font, anchor="lt")
@@ -322,13 +326,13 @@ def add_rank_index(
     draw.text((index_x, index_y), text, font=font, fill=ink + (255,), anchor="lt")
 
     # Suits use one fixed size across all 52 cards, stay slightly shorter than
-    # the normalized rank, and share its exact visible vertical center.
+    # the normalized rank, and share the digits' visible vertical center.
     small_pip = fit_height(pip, CORNER_SUIT_HEIGHT)
     max_width = 116
     if small_pip.width > max_width:
         scale = max_width / small_pip.width
         small_pip = small_pip.resize((max_width, round(small_pip.height * scale)), Image.Resampling.LANCZOS)
-    rank_center_y = (rank_box[1] + rank_box[3]) / 2
+    rank_center_y = index_y + RANK_DIGIT_HEIGHT / 2
     pip_x = WIDTH - 10 - small_pip.width
     pip_y = round(rank_center_y - small_pip.height / 2)
     card.alpha_composite(small_pip, (pip_x, pip_y))
@@ -344,13 +348,13 @@ def compose_number_card(
     card = paper.copy()
     # The rank is already explicit in the oversized corner index. A single,
     # generous suit mark keeps every number card calm and instantly legible.
-    center_pip = fit_height(pip, 222 if rank == 1 else 194)
-    if center_pip.width > 246:
+    center_pip = fit_height(pip, CENTER_SUIT_HEIGHT)
+    if center_pip.width > CENTER_SUIT_MAX_WIDTH:
         center_pip = center_pip.resize(
-            (246, round(center_pip.height * 246 / center_pip.width)),
+            (CENTER_SUIT_MAX_WIDTH, round(center_pip.height * CENTER_SUIT_MAX_WIDTH / center_pip.width)),
             Image.Resampling.LANCZOS,
         )
-    paste_center(card, center_pip, WIDTH / 2, HEIGHT / 2 + 24)
+    paste_center(card, center_pip, WIDTH / 2, CENTER_SUIT_Y)
     add_rank_index(card, rank, suit, pip, font_path)
     card.putalpha(CARD_MASK)
     return card
@@ -468,7 +472,7 @@ def compose_court_card(
     # Scale every court by width so the historical print fills the card from
     # side to side. There is no perimeter fade; overflow is cropped only from
     # the lower figure to preserve every face and crown.
-    art_top = 142
+    art_top = COURT_ART_TOP
     art = art.convert("RGBA")
     scale = WIDTH / art.width
     art = art.resize((WIDTH, round(art.height * scale)), Image.Resampling.LANCZOS)
