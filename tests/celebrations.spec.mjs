@@ -59,17 +59,37 @@ test("a card lands askew on its foundation, then lies straight", async ({ page }
   expect(seen).toMatchObject({ rest: 0, left: 0 });
 });
 
-test("a new deal hides the face of a card that was still landing", async ({ page }) => {
+for (const [where, place] of [["the stock", 51], ["the top of a pile", 27]]) {
+  test(`a new deal hides the face of a card that was still landing — ${where}`, async ({ page }) => {
+    await boot(page);
+    await kingsLeft(page);
+    expect(await page.evaluate((spot) => {
+      smartMove(P.t[0][0]);
+      const [nudge] = nudges.values();
+      const order = cards.map((c) => c.id).filter((id) => id !== 12);
+      order.splice(spot, 0, 12);
+      newGame(order);
+      return { down: els.get(12).classList.contains("down"), nudge: nudge.playState };
+    }, place)).toEqual({ down: true, nudge: "idle" });
+  });
+}
+
+test("turning the phone keeps the fan on the panel and the confetti in shape", async ({ page }) => {
   await boot(page);
-  await kingsLeft(page);
-  expect(await page.evaluate(() => {
-    smartMove(P.t[0][0]);
-    const [nudge] = nudges.values();
-    const order = cards.map((c) => c.id), last = order.findIndex((id) => id === 12);
-    order.push(...order.splice(last, 1));   // the king goes to the stock, face down
-    newGame(order);
-    return { down: els.get(12).classList.contains("down"), nudge: nudge.playState };
-  })).toEqual({ down: true, nudge: "idle" });
+  await show(page, { firstWinToday: true });
+  await page.setViewportSize(SIZES.landscape);
+  await page.waitForFunction(() => {
+    const fan = $("winFan"), panel = $("winPanel");
+    return Math.abs(fan.offsetLeft + fan.offsetWidth / 2 - panel.offsetLeft - panel.offsetWidth / 2) < 2;
+  });
+  await page.evaluate(() => closeOverlayDialog(false));
+  await show(page, { record: "time", bestT: true });
+  await page.waitForFunction(() => confetti.length > 0);
+  await page.setViewportSize(SIZES.portrait);
+  await page.waitForFunction(() => {
+    const canvas = $("confetti");
+    return Math.abs(canvas.width / canvas.height - innerWidth / innerHeight) < 0.01;
+  });
 });
 
 test("finishing a suit throws confetti in that suit, once it is really finished", async ({ page }) => {
@@ -120,6 +140,8 @@ test("the winning cascade draws every Classic face square", async ({ page }) => 
 test("a personal best leads the panel, and other news moves to the line below", async ({ page }) => {
   await boot(page);
   await show(page, { record: "time", bestT: true, firstWinToday: true });
+  // The figure lands from nearly twice its size without making the panel scroll.
+  expect(await page.evaluate(() => $("winPanel").scrollWidth - $("winPanel").clientWidth)).toBeLessThanOrEqual(1);
   expect(await panel(page)).toEqual({ title: "New best time!", sub: "Your streak is secured.",
     record: "2:11", recordShown: true, badges: [], stats: 2, fan: 0 });
   await page.waitForFunction(() => confetti.length > 0);

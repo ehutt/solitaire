@@ -672,7 +672,7 @@
      phone in landscape has no height to spare, so there the figure stays in the
      scorecard, in the celebratory colour. */
   .win-record{
-    display:none;height:1.24em;line-height:1.24;margin-bottom:.06em;
+    display:none;height:1.24em;line-height:1.24;margin:0 auto .06em;width:max-content;
     color:var(--paper-accent);font-family:var(--face-figures);font-size:var(--type-win-record);
     font-weight:700;font-variant-numeric:tabular-nums lining-nums;
   }
@@ -2226,7 +2226,7 @@ function place(card, x, y, z, settle=false){
   el.style.zIndex = z;
   el.classList.toggle("down", !card.faceUp || awaitingFlip.has(card));
   // A nudge replaces the turn that hides a face, so it cannot outlive face up.
-  if(!card.faceUp) nudges.get(el.querySelector(".in"))?.cancel();
+  if(el.classList.contains("down")) nudges.get(el.querySelector(".in"))?.cancel();
 }
 // Carry a card over the other piles while it travels. Its resting z-index can be
 // lower than that of a pile it crosses, which made it slide underneath. An
@@ -3577,10 +3577,7 @@ function celebrateRecord(){
   },700);
 }
 function throwConfetti({x,y,suits,count,colors,speed,arc,life,overPanel=false}){
-  const canvas = $("confetti"), dpr = Math.min(devicePixelRatio||1,2);
-  if(!confetti.length || canvas.width!==Math.round(innerWidth*dpr) || canvas.height!==Math.round(innerHeight*dpr)){
-    canvas.width = Math.round(innerWidth*dpr); canvas.height = Math.round(innerHeight*dpr);
-  }
+  const canvas = $("confetti");
   canvas.classList.toggle("over-panel",overPanel);
   const style = getComputedStyle(document.body), size = Math.max(1,Math.min(G.cw/50,2));
   const palette = style.getPropertyValue(colors).trim().split(/\s+/), born = performance.now();
@@ -3600,6 +3597,9 @@ function drawConfetti(now){
   const canvas = $("confetti"), ctx = canvas.getContext("2d"), dpr = Math.min(devicePixelRatio||1,2);
   const dt = Math.min((now-confettiDrawnAt)/16.7,3), serif = getComputedStyle(document.body).getPropertyValue("--serif");
   confettiDrawnAt = now;
+  // Follow the screen, which can turn while pieces are still falling.
+  const width = Math.round(innerWidth*dpr), height = Math.round(innerHeight*dpr);
+  if(canvas.width!==width || canvas.height!==height){ canvas.width = width; canvas.height = height }
   ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,canvas.width,canvas.height);
   confetti = confetti.filter(p=>now-p.born<p.life && p.y<innerHeight+30);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -3694,6 +3694,13 @@ function paintCanvasText(ctx, node, origin, text, align){
   }
   ctx.restore();
 }
+// ctx.roundRect needs iOS 16, and the app still installs on iOS 15.
+function roundedPath(ctx, x, y, w, h, radius){
+  ctx.beginPath(); ctx.moveTo(x+radius, y);
+  ctx.arcTo(x+w, y, x+w, y+h, radius); ctx.arcTo(x+w, y+h, x, y+h, radius);
+  ctx.arcTo(x, y+h, x, y, radius); ctx.arcTo(x, y, x+w, y, radius);
+  ctx.closePath();
+}
 // A drawable copy of one card's face at the current card size. Vintage cards
 // are their artwork already; Classic faces are rendered from the live DOM
 // card's computed styles so the stamps match what the tableau shows.
@@ -3710,7 +3717,7 @@ function cascadeFaceRaster(card, cw, ch, dpr){
   const ctx = raster.getContext("2d");
   ctx.scale(dpr, dpr);
   const radius = parseFloat(style.borderTopLeftRadius) || cw*0.085;
-  ctx.beginPath(); ctx.roundRect(0, 0, cw, ch, radius); ctx.clip();
+  roundedPath(ctx, 0, 0, cw, ch, radius); ctx.clip();
   paintCanvasBackground(ctx, style, cw, ch);
   const mid = front.querySelector(".mid");
   const court = front.querySelector(".court-art");
@@ -3731,7 +3738,7 @@ function cascadeFaceRaster(card, cw, ch, dpr){
   if(suit) paintCanvasText(ctx, suit, origin, suit.textContent, "right");
   const border = parseFloat(style.borderTopWidth);
   if(border > 0){
-    ctx.beginPath(); ctx.roundRect(border/2, border/2, cw-border, ch-border, Math.max(0, radius-border/2));
+    roundedPath(ctx, border/2, border/2, cw-border, ch-border, Math.max(0, radius-border/2));
     ctx.lineWidth = border; ctx.strokeStyle = style.borderTopColor; ctx.stroke();
   }
   return raster;
@@ -4160,7 +4167,6 @@ function relayoutBoard(){
   });
 }
 window.addEventListener("resize",relayoutBoard);
-window.addEventListener("resize",placeWinFan);
 // Until a display face has loaded, the HUD is fitted against fallback metrics.
 // Re-fit once the real faces are in, at launch and after a card-style change.
 function refitForFonts(){ hudFitKey=null; relayoutBoard() }
@@ -4171,7 +4177,11 @@ if(document.fonts && document.fonts.ready){
 // On iOS the landscape media query can update a beat before 100dvh settles.
 // Observing the board catches that second size change; the delayed fallback
 // also covers older WebViews without ResizeObserver.
-if(typeof ResizeObserver === "function") new ResizeObserver(relayoutBoard).observe(board);
+if(typeof ResizeObserver === "function"){
+  new ResizeObserver(relayoutBoard).observe(board);
+  const fanObserver = new ResizeObserver(placeWinFan);
+  fanObserver.observe($("overlay")); fanObserver.observe($("winPanel"));
+}
 window.addEventListener("orientationchange",()=>{
   relayoutBoard();
   if(orientationLayoutTimer) clearTimeout(orientationLayoutTimer);
