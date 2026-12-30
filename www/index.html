@@ -3512,7 +3512,7 @@ function dealWinFan(){
   const suits = [1,0,2,3];
   $("winFan").replaceChildren(...suits.concat(suits,suits,suits[0]).map((suit,i)=>{
     const card = els.get(suit*13+i).cloneNode(true);
-    card.className = `card${suit===1 || suit===2 ? " red" : ""}`;
+    card.className = `card fanned${suit===1 || suit===2 ? " red" : ""}`;
     card.style.cssText = `--i:${i}`;
     return card;
   }));
