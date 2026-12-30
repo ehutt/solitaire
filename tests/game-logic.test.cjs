@@ -263,6 +263,25 @@ test("wins at the freeze cap do not bank progress", () => {
   assert.equal(stats.winsToward, 0);
 });
 
+test("a win counts as a personal best only after five wins in that draw mode", () => {
+  global.emptyVariantRecord = loadFunction("emptyVariantRecord");
+  global.stats = { records: { draw1: emptyVariantRecord(), draw3: emptyVariantRecord() } };
+  global.settings = { draw3: false };
+  global.undos = 0;
+  global.hintUsed = false;
+  const recordVariantWin = loadFunction("recordVariantWin");
+  const win = (variant, seconds, count) => {
+    global.gameVariant = variant; global.elapsed = seconds; global.moves = count;
+    return recordVariantWin();
+  };
+
+  for(let i = 0; i < 5; i++) assert.equal(win("draw1", 200-i*10, 120-i), "");
+  assert.equal(win("draw1", 160, 116), "");          // equal to the best is not a new best
+  assert.equal(win("draw1", 150, 100), "time");      // time leads when both fall
+  assert.equal(win("draw1", 300, 99), "moves");
+  assert.equal(win("draw3", 90, 80), "");            // draw three starts its own count
+});
+
 test("variant records capture winning ranges, averages, clean wins, and streaks", () => {
   global.emptyVariantRecord = loadFunction("emptyVariantRecord");
   global.normalizeVariantRecord = loadFunction("normalizeVariantRecord");

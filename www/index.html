@@ -334,7 +334,7 @@
   .ph.can-recycle .recy{opacity:.9;color:var(--muted)}
   .ph.hint{animation:hintPulse .85s ease 2}
   body[data-card-style] .ph.stock-hint{
-    z-index:800;pointer-events:none;
+    z-index:800;
     border:2px solid rgba(226,177,68,.9);
     animation:stockSlotPulse .85s ease 2;
   }
@@ -2067,7 +2067,7 @@ const cardArtHTML = src => `<img class="card-art" src="${src}" alt="" decoding="
    rebuilding them made WebKit discard and repaint every card at once. */
 function buildDOM(){
   if(els.size){
-    clearHintGhosts();
+    clearHints();
     for(const el of els.values()){
       el.classList.remove("dragging","hint","stock-hint","shake");
       el.style.transitionDelay = "";
@@ -2214,6 +2214,8 @@ function computeGeometry(){
   board.style.setProperty("--cw", cw+"px");
   board.style.setProperty("--ch", ch+"px");
 }
+const NUDGE_MS = 640;
+const nudges = new Map();    // a card's inner element -> its running nudge
 function place(card, x, y, z, settle=false){
   const travels = card.faceUp && Math.hypot(x-card.x, y-card.y) > G.cw*.5;
   card.x = x; card.y = y;
@@ -2223,6 +2225,8 @@ function place(card, x, y, z, settle=false){
   el.style.transform = `translate3d(${x}px,${y}px,0)`;
   el.style.zIndex = z;
   el.classList.toggle("down", !card.faceUp || awaitingFlip.has(card));
+  // A nudge replaces the turn that hides a face, so it cannot outlive face up.
+  if(!card.faceUp) nudges.get(el.querySelector(".in"))?.cancel();
 }
 // Carry a card over the other piles while it travels. Its resting z-index can be
 // lower than that of a pile it crosses, which made it slide underneath. An
@@ -2305,7 +2309,7 @@ function fitHudType(){
   document.body.style.setProperty("--stat-fit", stat.toFixed(3));
 }
 function layout(){
-  clearHintGhosts();                // a preview never outlives the table it shows
+  clearHints();                // a hint never outlives the table it is about
   fitHudType();
   computeGeometry();
   const {
@@ -2585,18 +2589,26 @@ function shake(stack){
 
 /* ================= drag & tap ================= */
 let drag = null;
+// The stock's place on the table always means the stock. Going by what is under
+// the finger instead would give a quick tap to the last card still gliding away.
+function onStockSlot(e){
+  const box = board.getBoundingClientRect(), [x,y] = G.slotPos.stock;
+  const dx = e.clientX-box.left-x, dy = e.clientY-box.top-y;
+  return dx>=0 && dx<=G.cw && dy>=0 && dy<=G.ch;
+}
 board.addEventListener("pointerdown", e=>{
   if(won || $("overlay").classList.contains("show")) return;
-  const cardEl = e.target.closest(".card");
-  if(!cardEl){
-    const ph = e.target.closest(".ph");
-    if(ph && ph.dataset.slot==="stock" && P.stock.length===0) draw();
+  if(onStockSlot(e)){
+    if(P.stock.length) drag = {tapOnly:true, sx:e.clientX, sy:e.clientY};
+    else draw();
     return;
   }
+  const cardEl = e.target.closest(".card");
+  if(!cardEl) return;
   const card = cards.find(c=>c.id===+cardEl.dataset.id);
   const loc = locate(card);
   if(!loc) return;
-  if(loc.k==="stock"){ drag = {tapOnly:true, card, sx:e.clientX, sy:e.clientY, moved:false}; return }
+  if(loc.k==="stock") return;            // gliding back; not at the slot yet
   if(!card.faceUp) return;
   turnOver(card);                        // picked up before its deal had turned it
   let stack;
@@ -2878,11 +2890,10 @@ function hasKingForEmptyColumn(excludeCol){
 function pulseEl(el, className="hint"){
   if(!el) return;
   // Clear any prior pulse, force a reflow so the animation restarts, then
-  // re-add. Remove the class once it ends so it never lingers.
+  // re-add. Remove the class once it ends so it never lingers. Cancelling is
+  // not an end: that event arrives late, after a second tap's pulse has begun.
   el.classList.remove(className); void el.offsetWidth; el.classList.add(className);
-  const done = ()=>{ el.classList.remove(className); el.removeEventListener("animationend", done); el.removeEventListener("animationcancel", done); };
-  el.addEventListener("animationend", done);
-  el.addEventListener("animationcancel", done);
+  el.addEventListener("animationend", ()=>el.classList.remove(className), {once:true});
 }
 function pulseStock(){
   // Pulse the actual visible stock card with the same treatment used by every
@@ -2931,13 +2942,16 @@ function slotXY(dst){
   return [t.x, t.y + G.ch*0.34];
 }
 let ghostTimers = [];
-function clearHintGhosts(){
+// Take down whatever Hint is showing: ghosts, the stock glow, and its message.
+function clearHints(){
   ghostTimers.forEach(clearTimeout); ghostTimers = [];
   board.querySelectorAll(".ghost").forEach(g=>g.remove());
   board.querySelectorAll(".move-source-hint").forEach(el=>el.classList.remove("move-source-hint"));
+  board.querySelectorAll(".stock-hint").forEach(el=>el.classList.remove("stock-hint"));
+  if(hintToast) hideToast();
 }
 function ghostMove(h){
-  clearHintGhosts();
+  clearHints();
   const [dx,dy] = slotXY(h.dst);
   const off = G.ch*0.34;
   const ghosts = h.src.map((c,i)=>{
@@ -2961,14 +2975,19 @@ function ghostMove(h){
     sourceEl?.classList.remove("move-source-hint");
   }, 1250));
 }
-let toastTimer = null;
+let toastTimer = null, hintToast = false;
 let overlayMode = "win";
-function toast(msg){
+function hideToast(){
+  clearTimeout(toastTimer); hintToast = false;
+  $("toast").classList.remove("show");
+}
+function toast(msg, fromHint=false){
   const t = $("toast");
   t.textContent = msg;
   t.classList.add("show");
-  if(toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=> t.classList.remove("show"), 1800);
+  clearTimeout(toastTimer);
+  hintToast = fromHint;
+  toastTimer = setTimeout(hideToast, 1800);
 }
 // Each tap shows the next recommendation right away, cutting off the preview
 // before it, and wraps round after the last. Any change to the table restarts
@@ -2988,14 +3007,14 @@ function hint(){
   if(hints.length){
     const index = nextHint(hints);
     ghostMove(hints[index]);
-    if(hints.length>1) toast(Copy.hintPosition(index+1,hints.length));
+    if(hints.length>1) toast(Copy.hintPosition(index+1,hints.length),true);
     return;
   }
   const helps = stockPlayable();
   if(helps){
     if(!settings.draw3 || stockPlayable(reachableDrawThreeCards())){
       pulseStock();
-      toast(P.stock.length ? Copy.text.drawFromStock : Copy.text.recycleStock);
+      toast(P.stock.length ? Copy.text.drawFromStock : Copy.text.recycleStock,true);
       return;
     }
   }
@@ -3093,8 +3112,6 @@ function autoFoundCard(card, pile){
 }
 /* A scored card lands a little askew, as if tossed onto the pile, and is then
    nudged straight. The angle depends on the card, so no two in a row match. */
-const NUDGE_MS = 640;
-const nudges = new Map();   // card element -> its running nudge
 function landOnFoundation(card){
   if(reduced) return;
   const inner = els.get(card.id).querySelector(".in");

@@ -88,7 +88,8 @@ test("empty-stock hints use a solid glowing recycle-slot fallback", () => {
   pulseStock();
 
   assert.deepEqual(pulsed, { element: stockSlot, className: "stock-hint" });
-  assert.match(html, /body\[data-card-style\] \.ph\.stock-hint\{[^}]*z-index:800;pointer-events:none/);
+  assert.match(html, /body\[data-card-style\] \.ph\.stock-hint\{[^}]*z-index:800/);
+  assert.doesNotMatch(html, /\.ph\.stock-hint\{[^}]*pointer-events:none/, "the glowing slot stays tappable");
   assert.match(html, /body\[data-card-style\] \.ph\.stock-hint\{[^}]*border:2px solid rgba\(226,177,68,\.9\)/);
   assert.match(html, /body\[data-card-style\] \.ph\.stock-hint\{[^}]*animation:stockSlotPulse \.85s ease 2/);
   assert.match(html, /@keyframes stockSlotPulse\{/);
@@ -291,6 +292,7 @@ test("fresh games always play the shuffle sound, but restarts stay silent", () =
     recordLoss() {},
     cancelAutoPlay() {},
     cancelWinDialog() {},
+    clearConfetti() {},
     stopTimer() {},
     buildDOM() {},
     dealAnimation() {},

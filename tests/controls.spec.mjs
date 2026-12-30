@@ -257,11 +257,16 @@ test("the end-game cascade does disable the rail, and releases it after", async 
   await boot(page);
 
   // Every tableau card face up and the stock empty: finishable() is true, so
-  // the next beat starts the cascade rather than a safe auto-move.
-  await page.evaluate(() => {
-    started = true; moves = 5;
-    for (const pile of P.t) for (const c of pile) c.faceUp = true;
-    layout(); updateButtons();
+  // the next beat starts the cascade rather than a safe auto-move. Fixed cards,
+  // because a random table may have nothing to play and stop at once. Clubs lie
+  // king-first, so the run ends without a win.
+  const down = [13, 12, 11, 10, 9, 8, 7];
+  await setTable(page, {
+    foundations: [6, 6, 6, 6],
+    tableau: [
+      ...[0, 1, 2].map((suit) => down.map((rank) => [rank, suit])),
+      down.toReversed().map((rank) => [rank, 3]),
+    ],
   });
   expect(await page.evaluate(() => finishable())).toBe(true);
 
@@ -278,13 +283,12 @@ test("the end-game cascade does disable the rail, and releases it after", async 
           document.getElementById("btnUndo").disabled,
     null, { timeout: 10000 });
 
-  // And when it stops, the rail comes back (unless the game has been won, in
-  // which case staying disabled is correct).
+  // And when it stops short of a win, the rail comes back.
   await page.waitForFunction(() => !autoRunning, null, { timeout: 30000 });
   await page.waitForTimeout(100);
   const [hintDisabled, hasWon] = await page.evaluate(
     () => [document.getElementById("btnHint").disabled, won]);
-  expect(hintDisabled).toBe(hasWon);
+  expect([hintDisabled, hasWon]).toEqual([false, false]);
 });
 
 test("Classic cascade cards preserve the foundation rank font", async ({ page }) => {
@@ -708,4 +712,72 @@ test("play in silent mode is off by default, app-only, and uses the native playe
   await page.reload();
   await page.click("#btnMenu");
   await expect(page.locator("#segSilentOn")).toHaveAttribute("aria-pressed", "true");
+});
+
+for (const pile of ["full", "empty"]) {
+  test(`the ${pile} stock pile answers a tap while its hint glows`, async ({ page }) => {
+    await boot(page);
+    // Hold the glow so a slow machine cannot miss it.
+    await page.addStyleTag({ content: ".stock-hint{animation-duration:30s !important}" });
+    const before = await page.evaluate((empty) => {
+      settings.autoComplete = false;     // an auto-move would end the hint first
+      if (empty) while (P.stock.length) draw();
+      findHints = () => [];              // leave the stock as the only advice
+      stockPlayable = () => true;
+      return { stock: P.stock.length, waste: P.waste.length };
+    }, pile === "empty");
+
+    await page.click("#btnHint");
+    await expect(page.locator(".stock-hint")).toHaveCount(1);
+    await expect(page.locator("#toast")).toHaveClass(/show/);
+
+    // Tap by position: whatever is on top of the pile must take it at once.
+    const box = await page.locator('.ph[data-slot="stock"]').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    const after = await page.evaluate(() => ({ stock: P.stock.length, waste: P.waste.length }));
+    expect(after).toEqual(pile === "empty"
+      ? { stock: before.waste, waste: 0 }
+      : { stock: before.stock - 1, waste: before.waste + 1 });
+    // The hint has been taken, so neither its glow nor its message lingers.
+    await expect(page.locator(".stock-hint")).toHaveCount(0, { timeout: 200 });
+    await expect(page.locator("#toast")).not.toHaveClass(/show/, { timeout: 200 });
+  });
+}
+
+for (const [name, viewport] of [
+  ["portrait", { width: 390, height: 844 }],
+  ["landscape", { width: 844, height: 390 }],
+]) {
+  test(`quick taps on the stock all count in ${name}`, async ({ page }) => {
+    await boot(page);
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(300);
+    const box = await page.locator('.ph[data-slot="stock"]').boundingBox();
+    const { moves: start, stock } = await page.evaluate(() => {
+      settings.autoComplete = false;
+      return { moves, stock: P.stock.length };
+    });
+
+    // Through the whole pile, the recycle, and one more: far faster than a glide.
+    for (let i = 0; i < stock + 2; i++) {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    }
+
+    expect(await page.evaluate(() => [moves, P.stock.length, P.waste.length]))
+      .toEqual([start + stock + 2, stock - 1, 1]);
+  });
+}
+
+test("asking for the stock hint again keeps it glowing, then it fades", async ({ page }) => {
+  await boot(page);
+  // Both taps run in the page so a slow machine cannot outlast the glow.
+  const glowing = await page.evaluate(async () => {
+    findHints = () => []; stockPlayable = () => true;
+    const pause = () => new Promise((done) => setTimeout(done, 300));
+    hint(); await pause(); hint(); await pause();
+    return document.querySelectorAll(".stock-hint").length;
+  });
+  expect(glowing).toBe(1);
+  await expect(page.locator(".stock-hint")).toHaveCount(0);
 });

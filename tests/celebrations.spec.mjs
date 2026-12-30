@@ -59,6 +59,19 @@ test("a card lands askew on its foundation, then lies straight", async ({ page }
   expect(seen).toMatchObject({ rest: 0, left: 0 });
 });
 
+test("a new deal hides the face of a card that was still landing", async ({ page }) => {
+  await boot(page);
+  await kingsLeft(page);
+  expect(await page.evaluate(() => {
+    smartMove(P.t[0][0]);
+    const [nudge] = nudges.values();
+    const order = cards.map((c) => c.id), last = order.findIndex((id) => id === 12);
+    order.push(...order.splice(last, 1));   // the king goes to the stock, face down
+    newGame(order);
+    return { down: els.get(12).classList.contains("down"), nudge: nudge.playState };
+  })).toEqual({ down: true, nudge: "idle" });
+});
+
 test("finishing a suit throws confetti in that suit, once it is really finished", async ({ page }) => {
   await boot(page);
   await kingsLeft(page);
