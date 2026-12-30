@@ -472,7 +472,7 @@ test("tablet type sizes are declared where they can out-rank both themes", () =>
 });
 
 test("win dialog leaves a little more time to watch the cascade", () => {
-  assert.match(html, /winDialogTimer = setTimeout\([^]*?reduced\?100:3000\)/);
+  assert.match(html, /queueWinDialog\(\(\)=>showWin\(r\), reduced\?100:3000\)/);
 });
 
 test("vintage settings copy and stock treatment preserve the intended hierarchy", () => {

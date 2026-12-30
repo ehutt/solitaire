@@ -338,10 +338,14 @@
   .card{
     position:absolute;width:var(--cw);height:var(--ch);
     font-size:calc(var(--cw)*0.14);
-    transition:transform .28s cubic-bezier(.22,.9,.3,1.1);
+    transition:transform .28s cubic-bezier(.25,.46,.45,.94);
     will-change:transform;
     cursor:grab;
   }
+  /* A card reaching its foundation runs slightly past it, then settles. */
+  .card.settle{transition-timing-function:cubic-bezier(.25,.5,.45,1.15)}
+  /* Dealt cards snap out of the deck; a slower start would drag out 28 of them. */
+  #board.dealing .card{transition-timing-function:cubic-bezier(.22,.9,.3,1.1)}
   .card.dragging{transition:none;cursor:grabbing}
   .card .in{
     position:absolute;inset:0;
@@ -349,6 +353,7 @@
     transition:transform .35s cubic-bezier(.4,.1,.3,1);
   }
   .card.down .in{transform:rotateY(180deg)}
+  #board.dealing .card .in{transition-duration:.22s}
   /* Only the side facing the player is painted. Every painted face costs WebKit
      its own compositing surface, and a table of 52 cards holding both is enough
      for iOS to throw surfaces away and visibly redraw them. The side turning
@@ -504,11 +509,11 @@
   /* hint ghost — a translucent copy that glides to the recommended spot */
   .card.ghost{
     opacity:.82;pointer-events:none;
-    transition:transform .9s cubic-bezier(.25,.9,.3,1), opacity .6s;
+    transition:transform .45s cubic-bezier(.3,.6,.35,1), opacity .25s;
   }
   .card.ghost .face{box-shadow:0 0 0 2px var(--brass), 0 0 16px rgba(217,166,72,.55)}
   .card.ghost.fade{opacity:0}
-  .card.shake{animation:shake .35s ease}
+  .card.shake{animation:shake .3s ease}
   @keyframes shake{
     0%,100%{margin-left:0}25%{margin-left:-5px}50%{margin-left:5px}75%{margin-left:-3px}
   }
@@ -2156,12 +2161,23 @@ function computeGeometry(){
   board.style.setProperty("--cw", cw+"px");
   board.style.setProperty("--ch", ch+"px");
 }
-function place(card, x, y, z){
+function place(card, x, y, z, settle=false){
+  const travels = card.faceUp && Math.hypot(x-card.x, y-card.y) > G.cw*.5;
   card.x = x; card.y = y;
   const el = els.get(card.id);
+  el.classList.toggle("settle", settle);
+  if(travels) liftWhileMoving(el, z);
   el.style.transform = `translate3d(${x}px,${y}px,0)`;
   el.style.zIndex = z;
-  el.classList.toggle("down", !card.faceUp);
+  el.classList.toggle("down", !card.faceUp || awaitingFlip.has(card));
+}
+// Carry a card over the other piles while it travels. Its resting z-index can be
+// lower than that of a pile it crosses, which made it slide underneath. An
+// animation gives the z-index back by itself, so there is nothing to clean up.
+const CARD_GLIDE_MS = 280;   // the .card transform transition
+function liftWhileMoving(el, z){
+  if(reduced || board.classList.contains("snap") || board.classList.contains("dealing")) return;
+  el.animate({zIndex:[z+500,z+500]}, CARD_GLIDE_MS);
 }
 /* The HUD's type is sized against the row it actually got, not against a width
    CSS can name: the safe-area insets are invisible to `vw` math and the control
@@ -2278,7 +2294,7 @@ function layout(){
   // foundations
   P.f.forEach((pile,fi)=>{
     const [x,y] = slotPos["f"+fi];
-    pile.forEach((card,i)=> place(card,x,y,120+fi*20+i));
+    pile.forEach((card,i)=> place(card,x,y,120+fi*20+i,true));
   });
   // tableau (compress fans to fit)
   const availH = bh - tabY - (landscape ? 18 : 10);
@@ -2333,8 +2349,30 @@ function withoutMotion(apply){
     board.classList.remove("snap");
   }
 }
-let dealTimer = null;
+const DEAL_STAGGER_MS = 22;    // between one dealt card leaving the deck and the next
+const DEAL_FLIP_AFTER_MS = 100; // a dealt card has all but landed by now
+const awaitingFlip = new Set(); // the pile tops still to be turned over
+let dealTimer = null, dealFlipTimers = [];
+function turnOver(card){
+  if(!awaitingFlip.delete(card)) return;
+  const el = els.get(card.id);
+  el.style.transitionDelay = "";
+  el.classList.toggle("down", !card.faceUp);
+}
+// Turn every dealt card up and drop the deal's own timing.
+function finishDeal(){
+  clearTimeout(dealTimer); dealTimer = null;
+  dealFlipTimers.forEach(clearTimeout); dealFlipTimers = [];
+  [...awaitingFlip].forEach(turnOver);
+  board.classList.remove("dealing");
+  for(const card of cards) els.get(card.id).style.transitionDelay = "";
+}
 function dealAnimation(){
+  clearTimeout(dealTimer);
+  dealFlipTimers.forEach(clearTimeout); dealFlipTimers = [];
+  awaitingFlip.clear();
+  if(!reduced) for(const pile of P.t) awaitingFlip.add(topOf(pile));
+  board.classList.add("dealing");
   // Start everything at the stock slot, stacked in deal order so the stock
   // covers the cards about to be dealt.
   withoutMotion(()=>{
@@ -2343,14 +2381,14 @@ function dealAnimation(){
     cards.forEach((card,i)=>place(card, stockX, stockY, i+1));
   });
   let d = 0;
-  for(let c=0;c<7;c++) for(const card of P.t[c]){
-    els.get(card.id).style.transitionDelay = (reduced?0:(d++)*22)+"ms";
+  for(const pile of P.t) for(const card of pile){
+    const delay = reduced ? 0 : (d++)*DEAL_STAGGER_MS;
+    els.get(card.id).style.transitionDelay = delay+"ms";
+    // Each pile's top card turns over as it lands.
+    if(awaitingFlip.has(card))
+      dealFlipTimers.push(setTimeout(()=>turnOver(card), delay+DEAL_FLIP_AFTER_MS));
   }
-  if(dealTimer) clearTimeout(dealTimer);
-  dealTimer = setTimeout(()=>{
-    dealTimer = null;
-    for(const card of cards) els.get(card.id).style.transitionDelay = "";
-  }, 900);
+  dealTimer = setTimeout(finishDeal, 940);
   requestAnimationFrame(layout);
 }
 
@@ -2479,8 +2517,14 @@ function smartMove(card){
     for(let c=0;c<7;c++){ if(P.t[c].length===0){ target=c; break } }
   }
   if(target>=0){ moveStack(stack,"t",target); return }
-  const el = els.get(card.id);
-  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+  shake(stack);
+}
+// Nowhere to go: the tapped card and everything resting on it shake together.
+function shake(stack){
+  const run = stack.map(card=>els.get(card.id));
+  run.forEach(el=>el.classList.remove("shake"));
+  void board.offsetWidth;   // restart the animation on a repeated tap
+  run.forEach(el=>el.classList.add("shake"));
 }
 
 /* ================= drag & tap ================= */
@@ -2498,6 +2542,7 @@ board.addEventListener("pointerdown", e=>{
   if(!loc) return;
   if(loc.k==="stock"){ drag = {tapOnly:true, card, sx:e.clientX, sy:e.clientY, moved:false}; return }
   if(!card.faceUp) return;
+  turnOver(card);                        // picked up before its deal had turned it
   let stack;
   if(loc.k==="t") stack = loc.arr.slice(loc.i);
   else if(loc.k==="waste"){ if(card!==topOf(P.waste)) return; stack=[card] }
@@ -2854,11 +2899,11 @@ function ghostMove(h){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     ghosts.forEach((g,i)=>{ g.style.transform = `translate3d(${dx}px,${dy + i*off}px,0)` });
   }));
-  ghostTimers.push(setTimeout(()=> ghosts.forEach(g=>g.classList.add("fade")), 1450));
+  ghostTimers.push(setTimeout(()=> ghosts.forEach(g=>g.classList.add("fade")), 1000));
   ghostTimers.push(setTimeout(()=>{
     ghosts.forEach(g=>g.remove());
     sourceEl?.classList.remove("move-source-hint");
-  }, 2100));
+  }, 1250));
 }
 let toastTimer = null;
 let overlayMode = "win";
@@ -3275,9 +3320,32 @@ function takeWinPhrase(){
   return next.phrase;
 }
 let lastWinMilestone = 0;
+let revealWinDialog = null;
 function cancelWinDialog(){
   if(winDialogTimer){ clearTimeout(winDialogTimer); winDialogTimer=null; }
+  revealWinDialog = null;
 }
+// Let the cascade play before the dialog arrives. A tap on the table skips the
+// wait, once the taps that finished the game have had time to end.
+const SKIP_AFTER_MS = 400;
+let winDialogQueuedAt = 0;
+function queueWinDialog(show, delay){
+  cancelWinDialog();
+  winDialogQueuedAt = performance.now();
+  revealWinDialog = ()=>{ cancelWinDialog(); if(won) show() };
+  winDialogTimer = setTimeout(revealWinDialog, delay);
+}
+window.addEventListener("pointerup", e=>{
+  if(!revealWinDialog || e.target.closest("button,[role=dialog]")) return;
+  if($("dealSheet").classList.contains("open") || $("sheet").classList.contains("open")) return;
+  if(performance.now()-winDialogQueuedAt < SKIP_AFTER_MS) return;
+  revealWinDialog();
+  // The dialog now sits under the finger. Swallow this tap's own click so it
+  // cannot also press one of the dialog's buttons.
+  const swallow = click=>{ click.preventDefault(); click.stopPropagation() };
+  window.addEventListener("click", swallow, true);
+  setTimeout(()=>window.removeEventListener("click", swallow, true), 350);
+});
 function checkWin(){
   if(won || !P.f.every(p=>p.length===13)) return;
   won = true;
@@ -3289,11 +3357,7 @@ function checkWin(){
   updateHUD();
   updateButtons();
   if(!reduced) cascade(!!r.dailyMilestone);
-  cancelWinDialog();
-  winDialogTimer = setTimeout(()=>{
-    winDialogTimer = null;
-    if(won) showWin(r);
-  }, reduced?100:3000);
+  queueWinDialog(()=>showWin(r), reduced?100:3000);
 }
 function showWin(r){
   overlayMode = "win";
@@ -3632,11 +3696,7 @@ $("btnAdmire").onclick = ()=>{
     if(!reduced) cascade(!!lastWinMilestone);
     // bring the modal back after another look — tracked so a new deal started
     // in the meantime cancels it along with the win dialog
-    cancelWinDialog();
-    winDialogTimer = setTimeout(()=>{
-      winDialogTimer = null;
-      if(won) openOverlayDialog("btnAgain");
-    }, 6000);
+    queueWinDialog(()=>openOverlayDialog("btnAgain"), 6000);
   } else if(started){
     startTimer(); // stuck dialog dismissed — back to the table to undo
   }

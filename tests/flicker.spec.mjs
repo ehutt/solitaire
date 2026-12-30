@@ -10,22 +10,24 @@ import { test, expect } from "@playwright/test";
 const PORTRAIT = { width: 390, height: 844 };
 const LANDSCAPE = { width: 844, height: 390 };
 
-/** Record, on every frame, how many cards show the wrong side or are away from
- *  the position they were laid out at. */
+/** Record, on every frame, how many cards show the wrong side, how many show a
+ *  face that should be hidden, and how many are away from the position they were
+ *  laid out at. */
 const SAMPLER = () => {
   window.frames_ = [];
   const sample = () => {
     requestAnimationFrame(sample);
     if (typeof cards === "undefined" || !cards.length || !G) return;
-    let wrongSide = 0, displaced = 0;
+    let wrongSide = 0, exposed = 0, displaced = 0;
     for (const card of cards) {
       const el = els.get(card.id);
       const flip = new DOMMatrix(getComputedStyle(el.querySelector(".in")).transform);
       if (flip.m11 > 0 !== card.faceUp) wrongSide++;
+      if (flip.m11 > 0 && !card.faceUp) exposed++;
       const at = new DOMMatrix(getComputedStyle(el).transform);
       if (Math.hypot(at.e - card.x, at.f - card.y) > 1) displaced++;
     }
-    window.frames_.push({ wrongSide, displaced });
+    window.frames_.push({ wrongSide, exposed, displaced });
   };
   requestAnimationFrame(sample);
 };
@@ -44,7 +46,9 @@ async function peak(page) {
   return page.evaluate(() => ({
     count: frames_.length,
     wrongSide: Math.max(...frames_.map((f) => f.wrongSide)),
-    displaced: Math.max(...frames_.map((f) => f.displaced))
+    exposed: Math.max(...frames_.map((f) => f.exposed)),
+    displaced: Math.max(...frames_.map((f) => f.displaced)),
+    last: frames_.at(-1)
   }));
 }
 
@@ -70,8 +74,10 @@ for (const cardStyle of ["original", "crehore"]) {
     await page.waitForTimeout(1100);
     const seen = await peak(page);
     expect(seen.count).toBeGreaterThan(3);
-    expect(seen.wrongSide).toBe(0);
+    expect(seen.exposed).toBe(0);
     expect(seen.displaced, "the deal animation still plays").toBeGreaterThan(0);
+    // The pile tops travel face down and turn over as they land.
+    expect(seen.last).toEqual({ wrongSide: 0, exposed: 0, displaced: 0 });
   });
 
   test(`a resize and back leaves every card still — ${cardStyle}`, async ({ page }) => {
