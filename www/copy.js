@@ -152,6 +152,22 @@
     return text.winFallbackTitle;
   }
 
+  // Draws a random phrase the player has not seen since the last full pass
+  // through the catalog. Independent random picks have no memory, so one in
+  // thirteen wins would repeat the phrase before it. `seen` lists phrases by
+  // text, oldest first, so editing the catalog cannot misread saved history.
+  function nextWinPhrase(seen, random = Math.random) {
+    let shown = seen.filter((phrase) => winPhrases.includes(phrase));
+    let choices = winPhrases.filter((phrase) => !shown.includes(phrase));
+    if (!choices.length) {
+      // Start a new pass, holding back only the phrase just shown.
+      shown = shown.slice(-1);
+      choices = winPhrases.filter((phrase) => !shown.includes(phrase));
+    }
+    const phrase = choices[Math.floor(random() * choices.length)];
+    return { phrase, seen: [...shown, phrase] };
+  }
+
   function cardStyleToast(cardStyle) {
     return `${cardStyle === "original" ? text.classic : text.vintage} cards`;
   }
@@ -185,6 +201,7 @@
     stuckTitle,
     hintPosition,
     winTitle,
+    nextWinPhrase,
     cardStyleToast,
     winCount,
     freezeProtection,

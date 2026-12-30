@@ -72,3 +72,23 @@ test("invalid stored records retain an exact recovery copy", async ({ page }) =>
   expect(stored.statsRecovery).toBe(invalidStats);
   expect(stored.gameRecovery).toBe(invalidGame);
 });
+
+test("the win dialog does not repeat a phrase across games or app restarts", async ({ page }) => {
+  const winAndReadPhrase = () =>
+    page.evaluate(() => {
+      showWin({ firstWinToday: false });
+      return document.getElementById("winSub").textContent;
+    });
+
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+  const phrases = [];
+  for (let launch = 0; launch < 3; launch++) {
+    await page.goto("/index.html");
+    await page.waitForFunction(() => document.body.dataset.cardStyle);
+    phrases.push(await winAndReadPhrase(), await winAndReadPhrase());
+  }
+
+  expect(new Set(phrases).size).toBe(6);
+});

@@ -73,3 +73,26 @@ test("copy hydration supports text, prefix, and trusted line-break content", () 
     ["copyHtml", Copy.text.settingsNote],
   ]);
 });
+
+test("win phrases never repeat until every phrase has been shown", () => {
+  // Worst cases for a random source: always the first choice, always the last.
+  for (const random of [() => 0, () => 0.999999, Math.random]) {
+    const total = Copy.winPhrases.length;
+    let seen = [];
+    const shown = [];
+    for (let win = 0; win < total * 5; win++) {
+      const next = Copy.nextWinPhrase(seen, random);
+      shown.push(next.phrase);
+      seen = next.seen;
+    }
+    assert.equal(new Set(shown.slice(0, total)).size, total);
+    shown.forEach((phrase, i) => assert.notEqual(phrase, shown[i - 1]));
+  }
+});
+
+test("win phrase history tolerates phrases that are no longer in the catalog", () => {
+  const allButOne = Copy.winPhrases.slice(1);
+  const next = Copy.nextWinPhrase(["A retired phrase.", ...allButOne], () => 0);
+  assert.equal(next.phrase, Copy.winPhrases[0]);
+  assert.ok(!next.seen.includes("A retired phrase."));
+});
