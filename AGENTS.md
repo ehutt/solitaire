@@ -49,8 +49,9 @@ stray selector to out-rank.
 - Classic card marks use a neutral black and a deep red, set by `--ink` and
   `--red` in its theme block. Keep the black free of any blue tint.
 - A King-to-2 column must fit every screen. Upright phones show it at the preferred
-  reveal; sideways phones and some iPads compress it, never below
-  `minFaceUpReveal`, and the corner marks must stay whole at that floor.
+  reveal; sideways phones and some iPads compress it toward
+  `minFaceUpReveal`, where the corner marks must stay whole. Small iPads go
+  slightly below that floor, because running off the table is worse.
 - Vintage ranks and suits are baked into the card images by
   `assets/build-crehore-deck.py`. Its index band ends at 154 of 522 pixels, which
   is also Vintage's preferred reveal; change them together.

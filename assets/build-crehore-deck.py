@@ -20,7 +20,7 @@ from collections import deque
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -314,9 +314,12 @@ def set_ten_gap(mask: Image.Image) -> Image.Image:
     middle = (one_end + zero_start) // 2
     closed = mask.copy()
     closed.paste(0, (middle, 0, mask.width, mask.height))
-    zero = mask.crop((middle, 0, mask.width, mask.height))
-    closed.paste(zero, (middle - (zero_start - one_end - TEN_DIGIT_GAP), 0), zero)
-    return closed
+    zero = Image.new("L", mask.size, 0)
+    zero.paste(
+        mask.crop((middle, 0, mask.width, mask.height)),
+        (middle - (zero_start - one_end - TEN_DIGIT_GAP), 0),
+    )
+    return ImageChops.lighter(closed, zero)
 
 
 def add_rank_index(

@@ -2334,7 +2334,7 @@ function layout(){
     const hardTotal = bh - tabY - ch - 4;
     if(upGaps*offUp + downGaps*offDown > hardTotal){
       offDown = 0;                    // backs carry nothing; stack them flat
-      offUp = Math.max(hardTotal/upGaps, ch*minFaceUpReveal*.9);
+      offUp = Math.max(hardTotal/upGaps, ch*minFaceUpReveal*.8);
     }
     let y = tabY;
     pile.forEach((card,i)=>{
@@ -3424,30 +3424,30 @@ function paintCanvasBackground(ctx, style, w, h){
   ctx.fillStyle = grad; ctx.fillRect(0,0,w,h);
 }
 function cascadeCanvasFont(style){
-  const transform = style.transform === "none" ? new DOMMatrix() : new DOMMatrix(style.transform);
-  const scale = Math.hypot(transform.a,transform.b) || 1;
-  const size = parseFloat(style.fontSize)*scale;
-  return `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`;
+  return `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
 }
-// Text is placed by the box its DOM twin occupies: with textBaseline "middle"
-// the em box centres on the line box exactly as the browser lays it out.
+// Text is placed by the box its DOM twin occupies. The browser centres a font's
+// ascent and descent on the line box, which fixes the baseline.
 function paintCanvasText(ctx, node, origin, text, align){
   const style = getComputedStyle(node), r = node.getBoundingClientRect();
   const x = align === "left" ? r.left : align === "right" ? r.right : (r.left+r.right)/2;
   ctx.save();
-  ctx.font = cascadeCanvasFont(style); ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.font = cascadeCanvasFont(style); ctx.textAlign = align;
   ctx.globalAlpha = parseFloat(style.opacity);
   ctx.fillStyle = style.color;
   ctx.translate(x-origin.left, (r.top+r.bottom)/2-origin.top);
+  // The context carries the mark's own scale, so the font size stays unscaled.
   if(style.transform !== "none"){
     const scale = new DOMMatrix(style.transform);
     ctx.scale(scale.a, scale.d);
   }
-  ctx.fillText(text, 0, 0);
+  const metrics = ctx.measureText(text);
+  const baseline = (metrics.fontBoundingBoxAscent-metrics.fontBoundingBoxDescent)/2;
+  ctx.fillText(text, 0, baseline);
   const stroke = parseFloat(style.webkitTextStrokeWidth);
   if(stroke > 0){
     ctx.lineWidth = stroke; ctx.lineJoin = "round"; ctx.strokeStyle = style.webkitTextStrokeColor || style.color;
-    ctx.strokeText(text, 0, 0);
+    ctx.strokeText(text, 0, baseline);
   }
   ctx.restore();
 }
