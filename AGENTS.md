@@ -36,6 +36,10 @@ stray selector to out-rank.
 - The portrait draw-three waste fan advances by 40% of a card width. The 10
   keeps the same height as every other New York rank; the next card may overlap
   part of its second digit, but it must remain recognizable.
+- Classic centre suits are 8em (8.4em for aces), about 70% of the card width, and
+  sit low so they fill the space under the index band.
+- Overlapping cards carry `--card-edge`, a soft contact shadow, through the
+  `fanned` class. Squared piles must not have it, or the edges add up to a halo.
 - Classic suit glyphs target 90% of the New York rank's apparent height on
   WebKit. Their 1.12em layout box is optically scaled 1.18, or 1.2 for the
   slightly shorter spade and club. Every suit is centered in the same .72em

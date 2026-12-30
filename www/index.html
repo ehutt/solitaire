@@ -188,6 +188,9 @@
        this to change how heavy the index reads; 0 is "whatever the face and
        the browser's synthetic bold give you". */
     --card-rank-stroke:0;
+    --card-shadow:0 1px 2px rgba(0,0,0,.35), 0 3px 8px rgba(0,0,0,.22);
+    /* The soft contact shadow round a card that overlaps another. */
+    --card-edge:0 0 1px rgba(46,30,14,.55), 0 -1px 3px rgba(46,30,14,.34);
     --face-title:var(--serif);     /* sheet, stats, and group headings */
     --face-label:var(--ui);        /* chips and control-rail labels */
     --face-figures:Georgia,var(--serif);
@@ -362,8 +365,12 @@
     position:absolute;inset:0;border-radius:calc(var(--cw)*0.085);
     overflow:hidden;
     backface-visibility:hidden;-webkit-backface-visibility:hidden;
-    box-shadow:0 1px 2px rgba(0,0,0,.35), 0 3px 8px rgba(0,0,0,.22);
+    box-shadow:var(--card-shadow);
   }
+  /* A covering card darkens the card it lies on, just along its edge, so a
+     column reads as separate cards. Only fanned cards carry it: in a squared
+     pile every card would repeat it and the edges would add up to a halo. */
+  .card.fanned .face{box-shadow:var(--card-edge),var(--card-shadow)}
   .front{
     background:var(--paper);
     border:0;
@@ -397,8 +404,8 @@
   }
   /* Apple Symbols draws spades and clubs a shade shorter than the round suits. */
   .ix b[data-suit="0"],.ix b[data-suit="3"]{--suit-optical-scale:1.2}
-  .mid{font-size:5.45em;transform:translateY(.15em)}
-  .mid.ace{font-size:6.05em}
+  .mid{font-size:8em;transform:translateY(.175em)}
+  .mid.ace{font-size:8.4em}
   .court-art{
     display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom;
   }
@@ -1048,6 +1055,7 @@
     --vintage-ink:#efd9a4; --vintage-ink-strong:#f6e3b2; --vintage-ink-mid:#ceb077;
     --vintage-ink-rgb:239,217,164; --vintage-rule-rgb:222,184,112;
     --vintage-slot-rgb:215,174,99; --vintage-shadow-rgb:38,4,8;
+    --card-shadow:0 1px 1.25px rgba(var(--vintage-shadow-rgb),.2),0 2px 2.5px rgba(var(--vintage-shadow-rgb),.07);
     --vintage-wash-rgb:42,3,8; --vintage-button-rgb:237,202,133;
     --vintage-paper-ink:#4c1718; --vintage-paper-ink-mid:#76534a;
     --vintage-paper-ink-rgb:76,23,24;
@@ -1170,9 +1178,6 @@
   }
   body[data-card-style="crehore"] .ph[data-slot^="f"]{
     border-color:rgba(var(--vintage-slot-rgb),.3);
-  }
-  body[data-card-style="crehore"] .face{
-    box-shadow:0 1px 1.25px rgba(var(--vintage-shadow-rgb),.2),0 2px 2.5px rgba(var(--vintage-shadow-rgb),.07);
   }
   /* Stock cards overlap exactly, so their individual shadows otherwise stack
      into one artificially heavy halo around the deck. */
@@ -2122,7 +2127,13 @@ function computeGeometry(){
     left = sideLeft + cw + lane;
   }
   const xs = i => left + i*step;
-  const tabY = landscape ? topY : topY + ch + gap*1.8;
+  // Portrait sets the columns apart from the top row, but only with room that a
+  // full King-to-Ace column leaves over, so a short phone never squeezes its
+  // longest pile to pay for the space.
+  const rowGapMin = gap*1.8;
+  const rowGapRoom = bh - 10 - topY - ch*(2 + 12*preferredFaceUpReveal);
+  const rowGap = Math.max(rowGapMin, Math.min(cw*.28, rowGapRoom));
+  const tabY = landscape ? topY : topY + ch + rowGap;
   let slotPos, wasteFanReveal = 0;
   if(landscape){
     const stockY = Math.max(topY, (bh-ch)/2);
@@ -2249,7 +2260,7 @@ function layout(){
   }
   // Stock cards occupy the exact same position. Track them separately so the
   // table theme can avoid multiplying one shadow by every card in the pile.
-  for(const card of cards) els.get(card.id)?.classList.remove("stock-card");
+  for(const card of cards) els.get(card.id)?.classList.remove("stock-card","fanned");
   const [stockX,stockY] = slotPos.stock;
   P.stock.forEach((card,i)=>{
     els.get(card.id)?.classList.add("stock-card");
@@ -2264,6 +2275,7 @@ function layout(){
   // read while avoiding the loose spacing of a second row across the table.
   const fanOff = cw*.40;
   const [wasteX,wasteY] = slotPos.waste;
+  P.waste.slice(-fanN).forEach(card=>els.get(card.id)?.classList.add("fanned"));
   P.waste.forEach((card,i)=>{
     const fromTop = n-1-i;                       // 0 = top card
     if(landscape){
@@ -2283,7 +2295,7 @@ function layout(){
   const availH = bh - tabY - (landscape ? 18 : 10);
   for(let c=0;c<7;c++){
     const pile = P.t[c];
-    let offDown = ch*(landscape ? 0.12 : 0.15);
+    let offDown = ch*0.12;
     let offUp = ch*preferredFaceUpReveal;
     let upGaps = 0, downGaps = 0;
     pile.forEach((card,i)=>{
@@ -2314,6 +2326,7 @@ function layout(){
     }
     let y = tabY;
     pile.forEach((card,i)=>{
+      els.get(card.id)?.classList.add("fanned");
       place(card, xs(c), y, 10+i);
       y += card.faceUp?offUp:offDown;
     });

@@ -558,8 +558,8 @@ test("classic cards use a compact fan-safe horizontal index", () => {
   assert.match(html, /font-size:var\(--type-card-index-suit\)/);
   assert.match(html, /\.ix b span\{\s*display:inline-block;\s*transform:scale\(var\(--suit-optical-scale,1\.18\)\)/);
   assert.match(html, /inline-size:\.72em;text-align:center/);
-  assert.match(html, /\.mid\{font-size:5\.45em;transform:translateY\(\.15em\)\}/);
-  assert.match(html, /\.mid\.ace\{font-size:6\.05em\}/);
+  assert.match(html, /\.mid\{font-size:8em;transform:translateY\(\.175em\)\}/);
+  assert.match(html, /\.mid\.ace\{font-size:8\.4em\}/);
   assert.match(html, /\.ix b\{\s*flex:none;font-family:var\(--serif\)/);
   assert.match(html, /return `\$\{center\}<div class="ix tl\$\{indexClass\}">/);
   assert.doesNotMatch(html, /\.ix\.br|class="ix br/);

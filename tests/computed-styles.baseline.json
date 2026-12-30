@@ -791,12 +791,12 @@
     "position": "absolute",
     "boxShadow": "none",
     "textShadow": "none",
-    "transform": "matrix(1, 0, 0, 1, 334.62, 158.337)",
+    "transform": "matrix(1, 0, 0, 1, 334.62, 155.133)",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(233, 226, 207)",
     "_rect": [
      334.5,
-     263.5,
+     261,
      53,
      77
     ]
@@ -839,14 +839,14 @@
     "width": "53.0312px",
     "height": "76.9062px",
     "position": "absolute",
-    "boxShadow": "rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(38, 40, 46)",
     "_rect": [
      334.5,
-     263.5,
+     261,
      53,
      77
     ]
@@ -1085,10 +1085,10 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"New York\", ui-serif, \"Iowan Old Style\", Georgia, serif",
-    "fontSize": "40.4695px",
+    "fontSize": "59.4048px",
     "fontWeight": "400",
     "fontStyle": "normal",
-    "lineHeight": "40.4695px",
+    "lineHeight": "59.4048px",
     "letterSpacing": "normal",
     "textTransform": "none",
     "fontVariantNumeric": "normal",
@@ -6947,7 +6947,7 @@
     "width": "52.5938px",
     "height": "76.2656px",
     "position": "absolute",
-    "boxShadow": "rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
@@ -7193,10 +7193,10 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"New York\", ui-serif, \"Iowan Old Style\", Georgia, serif",
-    "fontSize": "40.1386px",
+    "fontSize": "58.919px",
     "fontWeight": "400",
     "fontStyle": "normal",
-    "lineHeight": "40.1386px",
+    "lineHeight": "58.919px",
     "letterSpacing": "normal",
     "textTransform": "none",
     "fontVariantNumeric": "normal",
@@ -13007,12 +13007,12 @@
     "position": "absolute",
     "boxShadow": "none",
     "textShadow": "none",
-    "transform": "matrix(1, 0, 0, 1, 703.56, 324.094)",
+    "transform": "matrix(1, 0, 0, 1, 703.56, 294.987)",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(233, 226, 207)",
     "_rect": [
      703.5,
-     453,
+     424,
      111.5,
      161.5
     ]
@@ -13055,14 +13055,14 @@
     "width": "111.516px",
     "height": "161.703px",
     "position": "absolute",
-    "boxShadow": "rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(38, 40, 46)",
     "_rect": [
      703.5,
-     453,
+     424,
      111.5,
      161.5
     ]
@@ -13301,10 +13301,10 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"New York\", ui-serif, \"Iowan Old Style\", Georgia, serif",
-    "fontSize": "85.0898px",
+    "fontSize": "124.902px",
     "fontWeight": "400",
     "fontStyle": "normal",
-    "lineHeight": "85.0898px",
+    "lineHeight": "124.902px",
     "letterSpacing": "normal",
     "textTransform": "none",
     "fontVariantNumeric": "normal",
@@ -19163,7 +19163,7 @@
     "width": "95.5px",
     "height": "138.484px",
     "position": "absolute",
-    "boxShadow": "rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px, rgba(0, 0, 0, 0.22) 0px 3px 8px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
@@ -19409,10 +19409,10 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"New York\", ui-serif, \"Iowan Old Style\", Georgia, serif",
-    "fontSize": "72.8763px",
+    "fontSize": "106.974px",
     "fontWeight": "400",
     "fontStyle": "normal",
-    "lineHeight": "72.8763px",
+    "lineHeight": "106.974px",
     "letterSpacing": "normal",
     "textTransform": "none",
     "fontVariantNumeric": "normal",
@@ -25223,12 +25223,12 @@
     "position": "absolute",
     "boxShadow": "none",
     "textShadow": "none",
-    "transform": "matrix(1, 0, 0, 1, 334.62, 158.337)",
+    "transform": "matrix(1, 0, 0, 1, 334.62, 155.133)",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(240, 217, 163)",
     "_rect": [
      334.5,
-     246,
+     244.5,
      53,
      77
     ]
@@ -25271,14 +25271,14 @@
     "width": "53.0312px",
     "height": "76.9062px",
     "position": "absolute",
-    "boxShadow": "rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(240, 217, 163)",
     "_rect": [
      334.5,
-     246,
+     244.5,
      53,
      77
     ]
@@ -25517,7 +25517,7 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"IM Fell English\", Baskerville, \"Iowan Old Style\", Palatino, Georgia, serif",
-    "fontSize": "40.4695px",
+    "fontSize": "59.4048px",
     "fontWeight": "400",
     "fontStyle": "normal",
     "lineHeight": "normal",
@@ -31379,7 +31379,7 @@
     "width": "56.8594px",
     "height": "82.4531px",
     "position": "absolute",
-    "boxShadow": "rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
@@ -31625,7 +31625,7 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"IM Fell English\", Baskerville, \"Iowan Old Style\", Palatino, Georgia, serif",
-    "fontSize": "43.3938px",
+    "fontSize": "63.6974px",
     "fontWeight": "400",
     "fontStyle": "normal",
     "lineHeight": "normal",
@@ -37439,12 +37439,12 @@
     "position": "absolute",
     "boxShadow": "none",
     "textShadow": "none",
-    "transform": "matrix(1, 0, 0, 1, 703.56, 324.094)",
+    "transform": "matrix(1, 0, 0, 1, 703.56, 317.356)",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(240, 217, 163)",
     "_rect": [
      703.5,
-     485,
+     479.5,
      111.5,
      161.5
     ]
@@ -37487,14 +37487,14 @@
     "width": "111.516px",
     "height": "161.703px",
     "position": "absolute",
-    "boxShadow": "rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
     "webkitTextStrokeColor": "rgb(240, 217, 163)",
     "_rect": [
      703.5,
-     485,
+     479.5,
      111.5,
      161.5
     ]
@@ -37733,7 +37733,7 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"IM Fell English\", Baskerville, \"Iowan Old Style\", Palatino, Georgia, serif",
-    "fontSize": "85.0898px",
+    "fontSize": "124.902px",
     "fontWeight": "400",
     "fontStyle": "normal",
     "lineHeight": "normal",
@@ -43595,7 +43595,7 @@
     "width": "95.5px",
     "height": "138.484px",
     "position": "absolute",
-    "boxShadow": "rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
+    "boxShadow": "rgba(46, 30, 14, 0.55) 0px 0px 1px 0px, rgba(46, 30, 14, 0.34) 0px -1px 3px 0px, rgba(38, 4, 8, 0.2) 0px 1px 1.25px 0px, rgba(38, 4, 8, 0.07) 0px 2px 2.5px 0px",
     "textShadow": "none",
     "transform": "none",
     "webkitTextStrokeWidth": "0px",
@@ -43841,7 +43841,7 @@
    },
    "!.card[data-id=\"11\"] .court-art": {
     "fontFamily": "\"IM Fell English\", Baskerville, \"Iowan Old Style\", Palatino, Georgia, serif",
-    "fontSize": "72.8763px",
+    "fontSize": "106.974px",
     "fontWeight": "400",
     "fontStyle": "normal",
     "lineHeight": "normal",
