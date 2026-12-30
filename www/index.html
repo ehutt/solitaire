@@ -3348,10 +3348,14 @@ function recordLoss(){
   stats.records[gameVariant].currentWinStreak = 0;
   saveJSON(KEY_STATS, stats);
 }
+// Almost any win beats the few before it, so bests stay quiet until ten hands
+// have been played. The hand just won is already in the count.
+const HANDS_BEFORE_BESTS = 10;
 function recordVariantWin(){
+  const announceBests = stats.records.draw1.games+stats.records.draw3.games > HANDS_BEFORE_BESTS;
   const record = stats.records[gameVariant || (settings.draw3 ? "draw3" : "draw1")];
   // The first win in a draw mode has nothing to beat, so it is not a best.
-  const best = record.shortestTime!=null && elapsed<record.shortestTime ? "time"
+  const best = !announceBests ? "" : record.shortestTime!=null && elapsed<record.shortestTime ? "time"
     : record.shortestMoves!=null && moves<record.shortestMoves ? "moves" : "";
   record.wins++;
   record.winningMovesTotal += moves;
@@ -3364,7 +3368,7 @@ function recordVariantWin(){
   if(!hintUsed) record.winsWithoutHints++;
   record.currentWinStreak++;
   record.longestWinStreak = Math.max(record.longestWinStreak,record.currentWinStreak);
-  return best;
+  return {best, announceBests};
 }
 function recordWin(){
   const today = localDayNum();
@@ -3384,7 +3388,8 @@ function recordWin(){
   stats.longest = Math.max(stats.longest, stats.streak);
   stats.wins++;
   stats.dailyWins++;
-  const record = recordVariantWin() || "";   // a best for this draw mode
+  // `best` is a best for this draw mode; bestT and bestM below are overall.
+  const {best:record, announceBests} = recordVariantWin();
   let earned = false;
   if(usedFreeze){
     stats.winsToward = 0;
@@ -3402,7 +3407,7 @@ function recordWin(){
   const lifetimeMilestone = stats.wins%100===0 ? stats.wins : 0;
   saveJSON(KEY_STATS, stats);
   return {
-    usedFreeze, earned, bestT, bestM, record, firstWinToday,
+    usedFreeze, earned, bestT:bestT && announceBests, bestM:bestM && announceBests, record, firstWinToday,
     dailyWins:stats.dailyWins, dailyMilestone, lifetimeMilestone
   };
 }

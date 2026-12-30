@@ -83,7 +83,7 @@ test("recordWin updates the daily streak and the persisted local-day count", () 
     bestMoves: 90,
   };
   global.localDayNum = localDayNum;
-  global.recordVariantWin = () => {};
+  global.recordVariantWin = () => ({ best: "", announceBests: true });
   const recordWin = loadFunction("recordWin");
   const result = recordWin();
   assert.equal(stats.streak, 5);
@@ -121,7 +121,7 @@ test("daily and lifetime win milestones stay independent", () => {
   global.moves = 80;
   global.localDayNum = localDayNum;
   global.normalizeDailyWins = normalizeDailyWins;
-  global.recordVariantWin = () => {};
+  global.recordVariantWin = () => ({ best: "", announceBests: true });
   const today = localDayNum();
   const recordWin = loadFunction("recordWin");
   const base = {
@@ -180,7 +180,7 @@ test("a new player earns their first freeze on their tenth win", () => {
     bestMoves: null,
   };
   global.localDayNum = localDayNum;
-  global.recordVariantWin = () => {};
+  global.recordVariantWin = () => ({ best: "", announceBests: true });
   const recordWin = loadFunction("recordWin");
 
   for(let win = 1; win < 10; win++){
@@ -218,7 +218,7 @@ test("using a freeze resets progress before a veteran can earn it back", () => {
     bestMoves: 70,
   };
   global.localDayNum = localDayNum;
-  global.recordVariantWin = () => {};
+  global.recordVariantWin = () => ({ best: "", announceBests: true });
   const recordWin = loadFunction("recordWin");
 
   const protectedWin = recordWin();
@@ -254,7 +254,7 @@ test("wins at the freeze cap do not bank progress", () => {
     bestMoves: 70,
   };
   global.localDayNum = localDayNum;
-  global.recordVariantWin = () => {};
+  global.recordVariantWin = () => ({ best: "", announceBests: true });
   const recordWin = loadFunction("recordWin");
 
   for(let win = 0; win < 25; win++) recordWin();
@@ -263,7 +263,8 @@ test("wins at the freeze cap do not bank progress", () => {
   assert.equal(stats.winsToward, 0);
 });
 
-test("a personal best is any win that beats an earlier one in the same draw mode", () => {
+test("personal bests wait for ten hands, then need an earlier win in that draw mode", () => {
+  global.HANDS_BEFORE_BESTS = 10;
   global.emptyVariantRecord = loadFunction("emptyVariantRecord");
   global.stats = { records: { draw1: emptyVariantRecord(), draw3: emptyVariantRecord() } };
   global.settings = { draw3: false };
@@ -272,15 +273,19 @@ test("a personal best is any win that beats an earlier one in the same draw mode
   const recordVariantWin = loadFunction("recordVariantWin");
   const win = (variant, seconds, count) => {
     global.gameVariant = variant; global.elapsed = seconds; global.moves = count;
+    stats.records[variant].games++;                  // counted at the first move
     return recordVariantWin();
   };
 
-  assert.equal(win("draw1", 200, 120), "");          // nothing to beat yet
-  assert.equal(win("draw1", 160, 116), "time");
-  assert.equal(win("draw1", 160, 116), "");          // equal to the best is not a new best
-  assert.equal(win("draw1", 150, 100), "time");      // time leads when both fall
-  assert.equal(win("draw1", 300, 99), "moves");
-  assert.equal(win("draw3", 90, 80), "");            // draw three starts its own count
+  stats.records.draw1.games = 4;                     // losses count as hands too
+  stats.records.draw3.games = 4;
+  assert.deepEqual(win("draw1", 200, 120), { best: "", announceBests: false });
+  assert.deepEqual(win("draw1", 190, 118), { best: "", announceBests: false });   // the tenth hand
+  assert.deepEqual(win("draw1", 160, 116), { best: "time", announceBests: true });
+  assert.equal(win("draw1", 160, 116).best, "");     // equal to the best is not a new best
+  assert.equal(win("draw1", 150, 100).best, "time"); // time leads when both fall
+  assert.equal(win("draw1", 300, 99).best, "moves");
+  assert.equal(win("draw3", 90, 80).best, "");       // nothing to beat in draw three yet
 });
 
 test("variant records capture winning ranges, averages, clean wins, and streaks", () => {
