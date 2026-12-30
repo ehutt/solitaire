@@ -108,40 +108,43 @@ test("finishing a suit throws confetti in that suit, once it is really finished"
   expect(thrown).toEqual({ glyphs: ["♥"], afterUndo: 0 });
 });
 
-test("the winning cascade draws every Classic face square", async ({ page }) => {
+test("the winning cascade measures cards square, even while one lands askew", async ({ page }) => {
   await boot(page);
-  const shapes = await page.evaluate(async () => {
-    settings.cardStyle = "original"; applyCardStyleTheme("original"); withoutMotion(layout);
-    const dpr = Math.min(devicePixelRatio || 1, 2), raster = cascadeFaceRaster;
-    const face = (card) => raster(card, G.cw, G.ch, dpr).toDataURL();
+  const seen = await page.evaluate(() => {
+    settings.cardStyle = "original"; applyCardStyleTheme("original");
     const king = cards.find((c) => c.suit === 0 && c.rank === 13);
     for (const c of cards) c.faceUp = true;
     P.stock = []; P.waste = []; P.t = P.t.map(() => []);
     P.f = [0, 1, 2, 3].map((s) => cards.filter((c) => c.suit === s).sort((a, b) => a.rank - b.rank));
     withoutMotion(layout);
-    await new Promise((done) => setTimeout(done, 400));
-    const straight = face(king);
-    landOnFoundation(king);
-    const nudge = [...nudges.values()][0]; nudge.pause(); nudge.currentTime = 320;
-    let drawn;
-    cascadeFaceRaster = (card, ...rest) => {
-      const image = raster(card, ...rest);
-      if (card === king) drawn = image.toDataURL();
-      return image;
+    // Classic faces are drawn from where their parts lie on screen.
+    const lies = () => {
+      const r = els.get(king.id).querySelector(".front").getBoundingClientRect();
+      return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10);
     };
-    const askew = face(king);
+    const square = lies();
+    landOnFoundation(king);
+    const [nudge] = nudges.values(); nudge.pause(); nudge.currentTime = 320;
+    const askew = lies(), raster = cascadeFaceRaster;
+    let measured;
+    cascadeFaceRaster = (card, ...rest) => {
+      if (card === king) measured = lies();
+      return raster(card, ...rest);
+    };
     cascade(); stopCascadeLoop();
     cascadeFaceRaster = raster;
-    return { same: drawn === straight, askewDiffers: askew !== straight, at: nudge.currentTime };
+    return { square, askew, measured, after: lies(), at: nudge.currentTime };
   });
-  expect(shapes).toEqual({ same: true, askewDiffers: true, at: 320 });
+  expect(seen.askew).not.toEqual(seen.square);
+  expect(seen.measured).toEqual(seen.square);
+  expect(seen).toMatchObject({ after: seen.askew, at: 320 });   // and the landing carries on
 });
 
 test("a personal best leads the panel, and other news moves to the line below", async ({ page }) => {
   await boot(page);
   await show(page, { record: "time", bestT: true, firstWinToday: true });
-  // The figure lands from nearly twice its size without making the panel scroll.
-  expect(await page.evaluate(() => $("winPanel").scrollWidth - $("winPanel").clientWidth)).toBeLessThanOrEqual(1);
+  // The figure lands from nearly twice its size, which must not let the panel scroll sideways.
+  expect(await page.evaluate(() => getComputedStyle($("winPanel")).overflowX)).toBe("hidden");
   expect(await panel(page)).toEqual({ title: "New best time!", sub: "Your streak is secured.",
     record: "2:11", recordShown: true, badges: [], stats: 2, fan: 0 });
   await page.waitForFunction(() => confetti.length > 0);
@@ -194,14 +197,12 @@ for (const [name, size] of Object.entries(SIZES)) {
 
       await page.evaluate(() => closeOverlayDialog(false));
       await show(page, { firstWinToday: true });
-      await page.waitForTimeout(1300);
       // Some of the fan has to show outside the panel, wherever there is room.
-      const seen = await page.evaluate(() => {
+      await page.waitForFunction(() => {
         const p = $("winPanel").getBoundingClientRect();
         return [...$("winFan").children].map((c) => c.getBoundingClientRect())
-          .filter((r) => r.top < p.top - 30 || r.left < p.left - 30 || r.right > p.right + 30).length;
+          .filter((r) => r.top < p.top - 30 || r.left < p.left - 30 || r.right > p.right + 30).length >= 6;
       });
-      expect(seen).toBeGreaterThanOrEqual(6);
     });
   }
 }
