@@ -46,6 +46,8 @@ stray selector to out-rank.
   the slightly shorter spade and club. `--suit-width` then evens out the widths,
   because the system font's diamond is narrow and its club is wide; the center
   suits use it too. Every suit is centered in the same .72em cell.
+- Classic card marks use a neutral black and a deep red, set by `--ink` and
+  `--red` in its theme block. Keep the black free of any blue tint.
 - A King-to-2 column must fit every screen. Upright phones show it at the preferred
   reveal; sideways phones and some iPads compress it, never below
   `minFaceUpReveal`, and the corner marks must stay whole at that floor.

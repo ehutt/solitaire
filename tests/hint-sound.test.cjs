@@ -130,7 +130,7 @@ test("landscape geometry reserves side lanes and fits a full face-up run", () =>
   context.settings.cardStyle = "original";
   computeGeometry();
   assert.equal(context.G.minFaceUpReveal, .30, "compressed Classic fans still reveal the entire index");
-  assert.equal(context.G.preferredFaceUpReveal, .34, "normal Classic fans leave extra room around court ranks");
+  assert.equal(context.G.preferredFaceUpReveal, .32, "normal Classic fans leave extra room around court ranks");
   assert.ok(context.G.ch*(1+11*context.G.minFaceUpReveal) <= 360-context.G.topY-18+.01, "Classic K-through-2 indices fit vertically");
   assert.match(functionSource("layout"), /offUp = ch\*preferredFaceUpReveal/);
   assert.match(properties["--cw"], /px$/);
@@ -287,6 +287,7 @@ test("a delayed win dialog cannot reopen over a new game", () => {
 test("vintage ranks use the bold font face below the rounded top edge", () => {
   assert.match(deckBuilder, /RANK_FONT_INDEX = 1\s+# Baskerville Bold/);
   assert.match(deckBuilder, /RANK_TOP = 9\n/);
+  assert.match(deckBuilder, /TEN_DIGIT_GAP = 10\n/);
   assert.match(deckBuilder, /COURT_ART_TOP = 154\n/);
 });
 

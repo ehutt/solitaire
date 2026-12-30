@@ -563,7 +563,7 @@ test("classic cards use a compact fan-safe horizontal index", () => {
   assert.match(html, /return `\$\{center\}<div class="ix tl\$\{indexClass\}">/);
   assert.doesNotMatch(html, /\.ix\.br|class="ix br/);
   assert.match(html, /const minFaceUpReveal = settings\.cardStyle === "original" \? \.30 : \.28/);
-  assert.match(html, /const preferredFaceUpReveal = settings\.cardStyle === "original" \? \.34 : 154\/522/);
+  assert.match(html, /const preferredFaceUpReveal = settings\.cardStyle === "original" \? \.32 : 154\/522/);
   assert.match(html, /const fanOff = cw\*\.43/);
 });
 
@@ -575,7 +575,7 @@ test("classic courts use vector artwork while their ranks clear the tableau fan"
   assert.match(centerRule, /align-items:center;justify-content:center/);
   assert.ok(courtRule, "classic court-symbol rule exists");
   assert.match(courtRule, /inset:calc\(var\(--cw\)\*\.5 - 1px\) -1px -1px/);
-  assert.match(courtRule, /line-height:1;transform:none;opacity:1/);
+  assert.match(courtRule, /line-height:1;transform:none/);
   assert.match(html, /\.ix\.j i,\.ix\.q i\{font-size:\.87em\}/);
   assert.doesNotMatch(html, /\.ix\.j i\{[^}]*transform/);
   assert.doesNotMatch(html, /ORIGINAL_MOTIF|♞|♛|♚/);

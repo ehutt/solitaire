@@ -96,6 +96,8 @@ BLACK_INK = (22, 31, 34)
 RANK_DIGIT_HEIGHT = 130
 RANK_MAX_INK_HEIGHT = 138
 RANK_TOP = 9
+# Baskerville sets the 1 and 0 of the 10 far apart, so the gap is fixed here.
+TEN_DIGIT_GAP = 10
 CORNER_SUIT_HEIGHT = 120
 CORNER_SUIT_MAX_WIDTH = 124
 COURT_ART_TOP = 154
@@ -304,6 +306,19 @@ def rank_font(font_path: Path, rank: str) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(font_path), size=20, index=RANK_FONT_INDEX)
 
 
+def set_ten_gap(mask: Image.Image) -> Image.Image:
+    """Slide the 0 toward the 1 until TEN_DIGIT_GAP blank columns separate them."""
+    ink_columns = np.flatnonzero((np.asarray(mask) > 90).any(axis=0))
+    split = int(np.argmax(np.diff(ink_columns)))
+    one_end, zero_start = int(ink_columns[split]) + 1, int(ink_columns[split + 1])
+    middle = (one_end + zero_start) // 2
+    closed = mask.copy()
+    closed.paste(0, (middle, 0, mask.width, mask.height))
+    zero = mask.crop((middle, 0, mask.width, mask.height))
+    closed.paste(zero, (middle - (zero_start - one_end - TEN_DIGIT_GAP), 0), zero)
+    return closed
+
+
 def add_rank_index(
     card: Image.Image,
     rank: int,
@@ -323,8 +338,11 @@ def add_rank_index(
     # Baskerville's J, whose swash extends left of the font's logical origin.
     unaligned_box = draw.textbbox((10, index_y), text, font=font, anchor="lt")
     index_x = 10 + (10 - unaligned_box[0])
-    rank_box = draw.textbbox((index_x, index_y), text, font=font, anchor="lt")
-    draw.text((index_x, index_y), text, font=font, fill=ink + (255,), anchor="lt")
+    mask = Image.new("L", card.size, 0)
+    ImageDraw.Draw(mask).text((index_x, index_y), text, font=font, fill=255, anchor="lt")
+    if text == "10":
+        mask = set_ten_gap(mask)
+    card.paste(Image.new("RGBA", card.size, ink + (255,)), (0, 0), mask)
 
     # Suits use one fixed size across all 52 cards, stay slightly shorter than
     # the normalized rank, and share the digits' visible vertical center.

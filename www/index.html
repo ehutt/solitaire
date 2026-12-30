@@ -250,6 +250,7 @@
     --card-rank-stroke:0;
     /* Keep a compact layout box beside 10; the glyph itself is optically scaled
        below because the fallback suit face draws smaller than New York. */
+    --red:#b01a14; --ink:#101010; /* card marks: a deep red and a neutral black */
     --type-card-index-suit:.947em;
     --face-label:"Marcellus",var(--serif);
     --face-title:"Marcellus",var(--serif);
@@ -472,12 +473,11 @@
      approved side-edge crop, so every rank and suit keeps one scale. */
   body[data-card-style="original"] .mid{
     position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-    pointer-events:none;opacity:.95;
+    pointer-events:none;
   }
-  body[data-card-style="original"] .mid.ace{opacity:1}
   body[data-card-style="original"] .mid.court{
     inset:calc(var(--cw)*.5 - 1px) -1px -1px;
-    line-height:1;transform:none;opacity:1;
+    line-height:1;transform:none;
   }
   /* Club-rail buttons: emoji icons retired; Marcellus capitals on a dark pill
      with the same brass hairline as the stat chips. */
@@ -2105,7 +2105,7 @@ function computeGeometry(){
   // Vintage reveals through its 154px artwork boundary. Classic needs a
   // slightly roomier fan so serif court ranks remain fully visible.
   const minFaceUpReveal = settings.cardStyle === "original" ? .30 : .28;
-  const preferredFaceUpReveal = settings.cardStyle === "original" ? .34 : 154/522;
+  const preferredFaceUpReveal = settings.cardStyle === "original" ? .32 : 154/522;
   const heightRows = landscape ? 1 + 11*minFaceUpReveal : 2.35;
   const chByHeight = (bh - topY - (landscape ? 18 : 10)) / heightRows;
   if(chByHeight > 0) cw = Math.min(cw, chByHeight / 1.45);
