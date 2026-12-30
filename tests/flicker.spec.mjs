@@ -41,6 +41,8 @@ async function open(page, cardStyle) {
 }
 
 async function peak(page) {
+  // A busy machine can paint only a few frames in the time a test allows.
+  await page.waitForFunction(() => frames_.length > 3);
   return page.evaluate(() => ({
     count: frames_.length,
     wrongSide: Math.max(...frames_.map((f) => f.wrongSide)),
