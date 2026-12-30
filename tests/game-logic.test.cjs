@@ -263,7 +263,7 @@ test("wins at the freeze cap do not bank progress", () => {
   assert.equal(stats.winsToward, 0);
 });
 
-test("a win counts as a personal best only after five wins in that draw mode", () => {
+test("a personal best is any win that beats an earlier one in the same draw mode", () => {
   global.emptyVariantRecord = loadFunction("emptyVariantRecord");
   global.stats = { records: { draw1: emptyVariantRecord(), draw3: emptyVariantRecord() } };
   global.settings = { draw3: false };
@@ -275,7 +275,8 @@ test("a win counts as a personal best only after five wins in that draw mode", (
     return recordVariantWin();
   };
 
-  for(let i = 0; i < 5; i++) assert.equal(win("draw1", 200-i*10, 120-i), "");
+  assert.equal(win("draw1", 200, 120), "");          // nothing to beat yet
+  assert.equal(win("draw1", 160, 116), "time");
   assert.equal(win("draw1", 160, 116), "");          // equal to the best is not a new best
   assert.equal(win("draw1", 150, 100), "time");      // time leads when both fall
   assert.equal(win("draw1", 300, 99), "moves");

@@ -146,9 +146,10 @@
     --paper-ink-muted:#6d6248;           /* dialog notes */
     --paper-ink-label:#8a7d60;           /* stat captions */
     --paper-accent:#8c641a;              /* celebratory dialog titles */
-    /* Suit confetti. The panel is pale paper, so its set is deeper. */
-    --confetti-table:#d8483c #e3b04b #6fc09a #f3ead2;
-    --confetti-panel:#d8483c #e3b04b #4fa680 #1f5a45;
+    /* Suit confetti, in the colours of the fifth-win confetti. The win panel is
+       pale paper, so the two pale colours are deeper golds there. */
+    --confetti-table:#d9a648 #fff0aa #bf3b33 #e9e2cf;
+    --confetti-panel:#d9a648 #efc658 #bf3b33 #8c641a;
     --paper-rule:rgba(92,73,37,.32);
     --paper-shadow:rgba(0,0,0,.38);
     --badge-ink:#7c5d16;
@@ -1102,8 +1103,6 @@
     --vintage-paper-ink:#4c1718; --vintage-paper-ink-mid:#76534a;
     --vintage-paper-ink-rgb:76,23,24;
     --vintage-accent:#d49d44;
-    --confetti-table:#e8503a #e6b022 #6fa3cf #f7e6bd;
-    --confetti-panel:#e8503a #e6b022 #4f86b8 #27486b;
     --vintage-deep:#510a13; --vintage-sheet-top:#74141f; --vintage-sheet-bottom:#500a12;
     --vintage-display:"IM Fell English","Baskerville","Iowan Old Style",Georgia,serif;
     --vintage-text:"IM Fell English","Baskerville","Iowan Old Style",Palatino,Georgia,serif;
@@ -3351,10 +3350,9 @@ function recordLoss(){
 }
 function recordVariantWin(){
   const record = stats.records[gameVariant || (settings.draw3 ? "draw3" : "draw1")];
-  // Early wins are nearly all records, so they only count as one after five.
-  const settled = record.wins>=5;
-  const best = settled && record.shortestTime!=null && elapsed<record.shortestTime ? "time"
-    : settled && record.shortestMoves!=null && moves<record.shortestMoves ? "moves" : "";
+  // The first win in a draw mode has nothing to beat, so it is not a best.
+  const best = record.shortestTime!=null && elapsed<record.shortestTime ? "time"
+    : record.shortestMoves!=null && moves<record.shortestMoves ? "moves" : "";
   record.wins++;
   record.winningMovesTotal += moves;
   record.winningTimeTotal += elapsed;
