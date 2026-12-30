@@ -3348,11 +3348,11 @@ function recordLoss(){
   stats.records[gameVariant].currentWinStreak = 0;
   saveJSON(KEY_STATS, stats);
 }
-// Almost any win beats the few before it, so bests stay quiet until ten hands
-// have been played. The hand just won is already in the count.
-const HANDS_BEFORE_BESTS = 10;
+// Almost any win beats the few before it, so bests stay quiet for the first ten
+// wins. The win being recorded is already in the count.
+const WINS_BEFORE_BESTS = 10;
 function recordVariantWin(){
-  const announceBests = stats.records.draw1.games+stats.records.draw3.games > HANDS_BEFORE_BESTS;
+  const announceBests = stats.wins > WINS_BEFORE_BESTS;
   const record = stats.records[gameVariant || (settings.draw3 ? "draw3" : "draw1")];
   // The first win in a draw mode has nothing to beat, so it is not a best.
   const best = !announceBests ? "" : record.shortestTime!=null && elapsed<record.shortestTime ? "time"

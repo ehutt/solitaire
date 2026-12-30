@@ -263,24 +263,22 @@ test("wins at the freeze cap do not bank progress", () => {
   assert.equal(stats.winsToward, 0);
 });
 
-test("personal bests wait for ten hands, then need an earlier win in that draw mode", () => {
-  global.HANDS_BEFORE_BESTS = 10;
+test("personal bests wait for ten wins, then need an earlier win in that draw mode", () => {
+  global.WINS_BEFORE_BESTS = 10;
   global.emptyVariantRecord = loadFunction("emptyVariantRecord");
-  global.stats = { records: { draw1: emptyVariantRecord(), draw3: emptyVariantRecord() } };
+  global.stats = { wins: 8, records: { draw1: emptyVariantRecord(), draw3: emptyVariantRecord() } };
   global.settings = { draw3: false };
   global.undos = 0;
   global.hintUsed = false;
   const recordVariantWin = loadFunction("recordVariantWin");
   const win = (variant, seconds, count) => {
     global.gameVariant = variant; global.elapsed = seconds; global.moves = count;
-    stats.records[variant].games++;                  // counted at the first move
+    stats.wins++;                                    // recordWin counts it first
     return recordVariantWin();
   };
 
-  stats.records.draw1.games = 4;                     // losses count as hands too
-  stats.records.draw3.games = 4;
   assert.deepEqual(win("draw1", 200, 120), { best: "", announceBests: false });
-  assert.deepEqual(win("draw1", 190, 118), { best: "", announceBests: false });   // the tenth hand
+  assert.deepEqual(win("draw1", 190, 118), { best: "", announceBests: false });   // the tenth win
   assert.deepEqual(win("draw1", 160, 116), { best: "time", announceBests: true });
   assert.equal(win("draw1", 160, 116).best, "");     // equal to the best is not a new best
   assert.equal(win("draw1", 150, 100).best, "time"); // time leads when both fall
