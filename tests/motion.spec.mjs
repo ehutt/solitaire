@@ -29,15 +29,17 @@ async function setTable(page, tableau) {
   }, tableau);
 }
 
-async function finishGame(page) {
-  await page.evaluate(() => {
+/** Win the game, then run `after` in the page before anything else can happen. */
+async function finishGame(page, after) {
+  await page.evaluate((source) => {
     for (const c of cards) c.faceUp = true;
     P.stock = []; P.waste = []; P.t = P.t.map(() => []);
     P.f = [0, 1, 2, 3].map((suit) =>
       cards.filter((c) => c.suit === suit).sort((a, b) => a.rank - b.rank));
     started = true; moves = 90;
     layout(); checkWin();
-  });
+    new Function(`(${source})()`)();
+  }, String(after));
 }
 
 test("each pile's top card turns over as the deal reaches it", async ({ page }) => {
@@ -82,10 +84,11 @@ test("a moving card passes over the piles between", async ({ page }) => {
   await setTable(page, [[[9, 1]], long(0), long(1), long(2), long(3), [[2, 0], [4, 0]], [[3, 3, false], [10, 0]]]);
   const z = await page.evaluate(async () => {
     const card = P.t[0][0], el = els.get(card.id);
+    // Read the animated value in the same task, so a slow machine cannot sample
+    // after the card has already landed.
     smartMove(card);
-    await new Promise((done) => setTimeout(done, 80));
     const moving = +getComputedStyle(el).zIndex;
-    await new Promise((done) => setTimeout(done, 500));
+    await Promise.all(el.getAnimations().map((animation) => animation.finished));
     return { moving, resting: +getComputedStyle(el).zIndex, column: P.t[6].includes(card) };
   });
   expect(z.column).toBe(true);
@@ -146,12 +149,17 @@ test("a hint preview is gone within a second and a half", async ({ page }) => {
 
 test("a tap skips the rest of the cascade without pressing the dialog", async ({ page }) => {
   await boot(page);
-  await finishGame(page);
   const overlay = page.locator("#overlay");
-
-  await page.mouse.click(195, 440); // still part of the taps that won the game
-  await expect(overlay).not.toHaveClass(/show/);
-  await page.waitForTimeout(500);
+  await finishGame(page, () => {
+    // A tap in the same moment is still part of the ones that won the game.
+    board.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    window.shownAtOnce_ = document.getElementById("overlay").classList.contains("show");
+    // Hold the dialog's own timer, and let the guard lapse, so that only a tap
+    // can open it however slowly this machine paints the cascade.
+    clearTimeout(winDialogTimer);
+    winDialogQueuedAt -= 1000;
+  });
+  expect(await page.evaluate(() => shownAtOnce_)).toBe(false);
 
   // Tap exactly where New deal is about to appear.
   const at = await page.evaluate(() => {
@@ -161,7 +169,7 @@ test("a tap skips the rest of the cascade without pressing the dialog", async ({
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   });
   await page.mouse.click(at.x, at.y);
-  await expect(overlay).toHaveClass(/show/, { timeout: 500 });
+  await expect(overlay).toHaveClass(/show/);
   expect(await page.evaluate(() => won)).toBe(true);
 
   // Once that tap is over the dialog works as usual, and does not come back.
