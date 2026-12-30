@@ -661,6 +661,18 @@ for (const cardStyle of STYLES) {
         expect(fit.tableauQueenClearance, JSON.stringify(fit)).toBeGreaterThanOrEqual(fit.tableauClearanceFloor);
       });
 
+      testClassic("Classic corner suits share one center line at every rank", async ({ page }) => {
+        const centers = await page.evaluate(() => cards.map(card => {
+          const element = els.get(card.id);
+          element.classList.remove("down");
+          const suit = element.querySelector(".ix b span").getBoundingClientRect();
+          const index = element.querySelector(".ix").getBoundingClientRect();
+          return { rank: card.rank, suit: card.suit, center: index.right - suit.left - suit.width / 2 };
+        }));
+        const values = centers.map(({ center }) => center);
+        expect(Math.max(...values) - Math.min(...values), JSON.stringify(centers)).toBeLessThanOrEqual(0.25);
+      });
+
       testClassic("Classic suit symbols expose comparable optical bounds", async ({ page, browserName }) => {
         const metrics = await page.evaluate(() => {
           const context = document.createElement("canvas").getContext("2d");

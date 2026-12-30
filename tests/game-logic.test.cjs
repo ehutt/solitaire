@@ -553,7 +553,7 @@ test("classic cards use a compact fan-safe horizontal index", () => {
   // Face composition is sized in card-relative ems outside the theme block.
   assert.match(html, /\.ix\{font-size:3\.72em\}/);
   assert.doesNotMatch(html, /\.ix\.ten\{font-size:/);
-  assert.match(html, /\.ix\.ten i\{letter-spacing:-\.05em;transform:scaleX\(\.88\);transform-origin:left\}/);
+  assert.match(html, /\.ix\.ten i\{letter-spacing:-\.05em;margin-right:-\.12em;transform:scaleX\(\.88\);transform-origin:left\}/);
   assert.match(html, /font-size:var\(--type-card-index-suit\)/);
   assert.match(html, /\.ix b span\{\s*display:inline-block;\s*transform:scale\(var\(--suit-optical-scale,1\.18\)\) scaleX\(var\(--suit-width,1\)\)/);
   assert.match(html, /inline-size:\.72em;margin:-\.054em -\.052em 0 0;text-align:center/);

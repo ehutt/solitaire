@@ -399,8 +399,10 @@
      letter stays clear of the card below. */
   .ix.j i,.ix.q i{font-size:.85em}
   /* New York's 10 is far wider than any other rank. Its height and weight stay,
-     and the width is drawn in until its 0 is about as wide as an 8. */
-  .ix.ten i{letter-spacing:-.05em;transform:scaleX(.88);transform-origin:left}
+     and the width is drawn in until its 0 is about as wide as an 8.
+     The margin gives back the width the transform saves, which would otherwise
+     push the suit out of line. */
+  .ix.ten i{letter-spacing:-.05em;margin-right:-.12em;transform:scaleX(.88);transform-origin:left}
   .ix b{
     font-size:var(--type-card-index-suit);
     inline-size:.72em;margin:-.054em -.052em 0 0;text-align:center;
