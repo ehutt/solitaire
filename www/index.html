@@ -2174,10 +2174,12 @@ function place(card, x, y, z, settle=false){
 // Carry a card over the other piles while it travels. Its resting z-index can be
 // lower than that of a pile it crosses, which made it slide underneath. An
 // animation gives the z-index back by itself, so there is nothing to clean up.
+// Resting cards stay under 200, so 300 clears them all while keeping the card
+// below the win cascade (500) and every sheet and dialog (600 and up).
 const CARD_GLIDE_MS = 280;   // the .card transform transition
 function liftWhileMoving(el, z){
   if(reduced || board.classList.contains("snap") || board.classList.contains("dealing")) return;
-  el.animate({zIndex:[z+500,z+500]}, CARD_GLIDE_MS);
+  el.animate({zIndex:[z+300,z+300]}, CARD_GLIDE_MS);
 }
 /* The HUD's type is sized against the row it actually got, not against a width
    CSS can name: the safe-area insets are invisible to `vw` math and the control
@@ -2887,7 +2889,7 @@ function ghostMove(h){
   const ghosts = h.src.map((c,i)=>{
     const src = els.get(c.id);
     const g = src.cloneNode(true);
-    g.classList.remove("hint","stock-hint","move-source-hint","dragging");
+    g.classList.remove("hint","stock-hint","move-source-hint","dragging","down","shake");
     g.classList.add("ghost");
     g.style.transform = src.style.transform;
     g.style.zIndex = 900+i;

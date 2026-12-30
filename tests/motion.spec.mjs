@@ -93,6 +93,39 @@ test("a moving card passes over the piles between", async ({ page }) => {
   expect(z.resting).toBeLessThan(100);
 });
 
+test("cards sent up during auto-finish stay below an open sheet", async ({ page }) => {
+  await boot(page);
+  const highest = await page.evaluate(async () => {
+    settings.cardStyle = "original"; applyCardStyleTheme("original");
+    for (const c of cards) c.faceUp = true;
+    P.stock = []; P.waste = []; P.f = [[], [], [], []];
+    P.t = [0, 1, 2, 3].map((suit) =>
+      cards.filter((c) => c.suit === suit).sort((a, b) => b.rank - a.rank)).concat([[], [], []]);
+    settings.autoComplete = true; started = true; moves = 9;
+    withoutMotion(layout); autoFinish();
+    let top = 0;
+    while (!won) {
+      await new Promise(requestAnimationFrame);
+      for (const el of els.values()) top = Math.max(top, +getComputedStyle(el).zIndex);
+    }
+    return top;
+  });
+  expect(highest).toBeGreaterThan(200);
+  expect(highest).toBeLessThan(500);   // the cascade canvas; sheets start at 600
+});
+
+test("a hint during the deal previews the card's face, without an old shake", async ({ page }) => {
+  await boot(page);
+  const ghost = await page.evaluate(() => {
+    newGame();
+    const card = P.t[6].at(-1);
+    els.get(card.id).classList.add("shake");
+    ghostMove({ src: [card], dst: "f0" });
+    return board.querySelector(".ghost").className;
+  });
+  expect(ghost).not.toMatch(/down|shake/);
+});
+
 test("a run that cannot move shakes together", async ({ page }) => {
   await boot(page);
   await setTable(page, [[[2, 3, false], [9, 1], [8, 0], [7, 1]], [[4, 0]]]);
