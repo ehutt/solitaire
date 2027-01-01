@@ -92,20 +92,19 @@ test("turning the phone keeps the fan on the panel and the confetti in shape", a
   });
 });
 
-test("finishing a suit throws confetti in that suit, once it is really finished", async ({ page }) => {
+test("finishing a suit nudges the king straight and throws no confetti", async ({ page }) => {
   await boot(page);
   await kingsLeft(page);
-  const thrown = await page.evaluate(async () => {
-    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  await page.evaluate(() => {
+    window.thrown = 0;
+    const real = throwConfetti;
+    throwConfetti = (burst) => { window.thrown++; real(burst) };
     smartMove(P.t[1][0]);
-    while (!confetti.length) await wait(20);
-    const glyphs = [...new Set(confetti.map((p) => p.glyph[0]))];
-    clearConfetti();
-    smartMove(P.t[2][0]); undo();
-    await wait(400);
-    return { glyphs, afterUndo: confetti.length };
   });
-  expect(thrown).toEqual({ glyphs: ["♥"], afterUndo: 0 });
+  await page.waitForFunction(() => nudges.size > 0);
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => ({ suit: P.f[2].length, thrown: window.thrown, falling: confetti.length })))
+    .toEqual({ suit: 13, thrown: 0, falling: 0 });
 });
 
 test("the winning cascade measures cards square, even while one lands askew", async ({ page }) => {

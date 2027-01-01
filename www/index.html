@@ -147,8 +147,7 @@
     --paper-ink-label:#8a7d60;           /* stat captions */
     --paper-accent:#8c641a;              /* celebratory dialog titles */
     /* Suit confetti, in the colours of the fifth-win confetti. The win panel is
-       pale paper, so the two pale colours are deeper golds there. */
-    --confetti-table:#d9a648 #fff0aa #bf3b33 #e9e2cf;
+       pale paper, so the two pale colours are deeper golds here. */
     --confetti-panel:#d9a648 #efc658 #bf3b33 #8c641a;
     --paper-rule:rgba(92,73,37,.32);
     --paper-shadow:rgba(0,0,0,.38);
@@ -726,8 +725,7 @@
     to{transform:rotate(var(--turn)) translateY(-12%)}
   }
   @keyframes fanRipple{50%{transform:rotate(var(--turn)) translateY(-34%)}}
-  #confetti{position:fixed;inset:0;width:100%;height:100%;z-index:599;pointer-events:none}
-  #confetti.over-panel{z-index:640}
+  #confetti{position:fixed;inset:0;width:100%;height:100%;z-index:640;pointer-events:none}
   .statgrid{
     display:flex;justify-content:center;gap:var(--dialog-score-gap);
     padding:var(--panel-score-padding) 0;margin-bottom:var(--panel-score-margin);
@@ -3152,7 +3150,6 @@ function landOnFoundation(card){
   ],NUDGE_MS);
   nudges.set(inner,nudge);
   nudge.onfinish = nudge.oncancel = ()=>{ if(nudges.get(inner)===nudge) nudges.delete(inner) };
-  if(card.rank===13) celebrateSuit(card.suit);
 }
 // Queue after the player's animation has started so the exposed card visibly
 // glides to its foundation. Repeated calls reset the pause, making a quick
@@ -3572,9 +3569,7 @@ function clearWinCelebration(){
   delete $("winPanel").dataset.record;
 }
 
-/* Suit-shaped confetti: a small burst over a finished suit, and a larger one
-   from a personal best. Bursts share one canvas, because auto-finish can
-   complete all four suits within half a second. */
+/* Suit-shaped confetti, bursting from a personal best on the win panel. */
 let confetti = [], confettiFrame = null, confettiTimers = new Set();
 function confettiLater(run, delay){
   const timer = setTimeout(()=>{ confettiTimers.delete(timer); run() }, delay);
@@ -3587,14 +3582,6 @@ function clearConfetti(){
   const canvas = $("confetti");
   canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);
 }
-function celebrateSuit(suit){
-  confettiLater(()=>{
-    if(P.f[suit].length!==13) return;       // undone, or a new game
-    const [x,y] = G.slotPos["f"+suit], b = board.getBoundingClientRect();
-    throwConfetti({ x:b.left+x+G.cw/2, y:b.top+y+G.ch/2, suits:[suit], count:18,
-      colors:"--confetti-table", speed:.47, arc:2.4, life:1300 });
-  },250);
-}
 function celebrateRecord(){
   if(reduced) return;
   confettiLater(()=>{
@@ -3602,12 +3589,10 @@ function celebrateRecord(){
     const figures = [$("winRecord"), $("winPanel").dataset.record==="time" ? $("wTime") : $("wMoves")];
     const r = figures.find(figure=>figure.getClientRects().length).getBoundingClientRect();
     throwConfetti({ x:r.left+r.width/2, y:r.top+r.height/2, suits:[0,1,2,3], count:48,
-      colors:"--confetti-panel", speed:1.05, arc:2.6, life:7000, overPanel:true });
+      colors:"--confetti-panel", speed:1.05, arc:2.6, life:7000 });
   },700);
 }
-function throwConfetti({x,y,suits,count,colors,speed,arc,life,overPanel=false}){
-  const canvas = $("confetti");
-  canvas.classList.toggle("over-panel",overPanel);
+function throwConfetti({x,y,suits,count,colors,speed,arc,life}){
   const style = getComputedStyle(document.body), size = Math.max(1,Math.min(G.cw/50,2));
   const palette = style.getPropertyValue(colors).trim().split(/\s+/), born = performance.now();
   for(let i=0;i<count;i++){
