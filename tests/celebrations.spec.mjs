@@ -95,15 +95,16 @@ test("turning the phone keeps the fan on the panel and the confetti in shape", a
 test("finishing a suit nudges the king straight and throws no confetti", async ({ page }) => {
   await boot(page);
   await kingsLeft(page);
-  await page.evaluate(() => {
+  const nudged = await page.evaluate(() => {
     window.thrown = 0;
     const real = throwConfetti;
     throwConfetti = (burst) => { window.thrown++; real(burst) };
     smartMove(P.t[1][0]);
+    return nudges.size;
   });
-  await page.waitForFunction(() => nudges.size > 0);
+  expect(nudged).toBe(1);
   await page.waitForTimeout(900);
-  expect(await page.evaluate(() => ({ suit: P.f[2].length, thrown: window.thrown, falling: confetti.length })))
+  expect(await page.evaluate(() => ({ suit: P.f[1].length, thrown: window.thrown, falling: confetti.length })))
     .toEqual({ suit: 13, thrown: 0, falling: 0 });
 });
 
