@@ -50,6 +50,25 @@ test("a move that pays off a step later is a hint", () => {
   assert.deepEqual(hints({ foundations: [0, 8, 0, 0], columns: ["0|TS 9H 8S", "0|9D"] }), ["8S > t1"]);
 });
 
+test("a card with two equally good homes is offered both", () => {
+  const columns = ["1|5D", "0|7H", "0|7D"];
+  assert.deepEqual(hints({ waste: "6S", columns }), ["6S > t1", "6S > t2"]);
+  assert.deepEqual(hints({ foundations: [6, 5, 3, 0], columns }), ["6S > t1", "6S > t2"]);
+});
+
+test("a search cut short never says the game is over", () => {
+  const spec = { stock: "2C 9H 4S", columns: ["1|5D", "0|7H", "0|8H"] };
+  assert.deepEqual(hints(spec), [], "nothing helps here");
+  assert.equal(hints(spec, { fullNodes: 0 }), "draw");
+});
+
+test("a card kept out of the way by its own suit can still be fetched", () => {
+  // Both spades come down in turn, and the 4D on the lower one frees a card.
+  assert.deepEqual(hints({
+    foundations: [6, 3, 2, 0], columns: ["1|4D", "0|7H", "0|6H"],
+  }), ["6S > t1"]);
+});
+
 test("a foundation card comes down when that uncovers a card", () => {
   const rescue = { foundations: [6, 5, 3, 0], columns: ["1|5D", "0|7H"] };
   assert.deepEqual(hints(rescue), ["6S > t1"]);

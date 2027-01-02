@@ -62,6 +62,7 @@ function locate(state, id) {
 const winnable = (state, drawCount, budget) =>
   solve(null, drawCount, {
     state, nodeLimit: budget.nodes, timeLimitMs: budget.ms, foundationPulls: true,
+    maxDepth: 2000,
   });
 
 function parseArgs(argv) {
