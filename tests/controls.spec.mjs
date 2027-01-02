@@ -402,7 +402,8 @@ test("Classic cascade stamps carry the ink and artwork of their DOM faces", asyn
       P.f = Array.from({ length: 4 }, (_, suit) =>
         cards.filter((card) => card.suit === suit).sort((a, b) => a.rank - b.rank));
       for (const card of cards) card.faceUp = true;
-      layout();
+      // At rest: a card still turning over is edge-on for a moment, and shows no ink.
+      withoutMotion(layout);
     });
     await page.waitForFunction(() => [...CASCADE_COURT_ART.values()].every((img) => img.complete && img.naturalWidth));
 
