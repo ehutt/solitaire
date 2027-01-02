@@ -826,8 +826,7 @@ for (const pile of ["full", "empty"]) {
     const before = await page.evaluate((empty) => {
       settings.autoComplete = false;     // an auto-move would end the hint first
       if (empty) while (P.stock.length) draw();
-      findHints = () => [];              // leave the stock as the only advice
-      stockPlayable = () => true;
+      findHints = () => ({ moves: [], draw: true });
       return { stock: P.stock.length, waste: P.waste.length };
     }, pile === "empty");
 
@@ -873,11 +872,23 @@ for (const [name, viewport] of [
   });
 }
 
+for (const [helps, mode] of [[true, "draw-one"], [false, "stuck"]]) {
+  test(`with nothing left in draw three, hint ${helps ? "offers draw one" : "says so"}`, async ({ page }) => {
+    await boot(page);
+    await page.evaluate((drawOneHelps) => {
+      settings.draw3 = true;
+      findHints = (drawCount = 3) => ({ moves: [], draw: drawCount === 1 && drawOneHelps });
+    }, helps);
+    await page.click("#btnHint");
+    await expect(page.locator("#winPanel")).toHaveAttribute("data-mode", mode);
+  });
+}
+
 test("asking for the stock hint again keeps it glowing, then it fades", async ({ page }) => {
   await boot(page);
   // Both taps run in the page so a slow machine cannot outlast the glow.
   const glowing = await page.evaluate(async () => {
-    findHints = () => []; stockPlayable = () => true;
+    findHints = () => ({ moves: [], draw: true });
     const pause = () => new Promise((done) => setTimeout(done, 300));
     hint(); await pause(); hint(); await pause();
     return document.querySelectorAll(".stock-hint").length;

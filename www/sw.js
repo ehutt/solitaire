@@ -1,7 +1,7 @@
 /* Better Solitaire — service worker
    Offline-first shell caching. Bump CACHE when assets change so clients
    pick up the new version (old caches are purged on activate). */
-const CACHE = "solitaire-v56";
+const CACHE = "solitaire-v57";
 const CARDS = Array.from({ length: 52 }, (_, id) => {
   const suit = Math.floor(id / 13);
   const rank = (id % 13) + 1;
@@ -15,6 +15,7 @@ const SHELL = [
   "index.html",
   "deal-engine.js",
   "game-rules.js",
+  "hint-engine.js",
   "persistence.js",
   "copy.js",
   "winnable-deals.js",

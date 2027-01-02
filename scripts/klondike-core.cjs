@@ -272,10 +272,14 @@ function solve(order, drawCount, options = {}) {
   const path = [];
   let nodes = 0;
   let cutoff = null;
+  let depthLimited = false;
 
   function visit(state, depth) {
     if (isWon(state)) return true;
-    if (depth >= maxDepth) return false;
+    if (depth >= maxDepth) {
+      depthLimited = true;
+      return false;
+    }
     if (++nodes > nodeLimit) {
       cutoff = "node-limit";
       return false;
@@ -307,7 +311,7 @@ function solve(order, drawCount, options = {}) {
     solution: solved ? path.slice() : null,
     nodes,
     elapsedMs: Date.now() - startedAt,
-    cutoff,
+    cutoff: cutoff || (!solved && depthLimited ? "depth-limit" : null),
     states: seen.size,
   };
 }

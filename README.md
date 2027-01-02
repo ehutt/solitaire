@@ -22,7 +22,7 @@ for a native iOS build.
 - **Move counter & timer**, personal bests (fastest win, fewest moves), win rate
 - **Undo with a gentle cost** — your first undo each game is free; after that,
   each undo counts as a move (the move count never goes down)
-- **Hints** (`h`): best move first, tap again to see the next one
+- **Hints** (`h`): every move that leads somewhere, best first
 - **Keyboard play**: space bar to draw, ⌘Z to undo
 - **Auto-finish** — automatically clears the forced endgame when enabled
 - **Win celebration** — the classic trailing card cascade (an homage to the
@@ -51,6 +51,7 @@ rules, persistence, and generated deals live outside the DOM code.
   index.html    # markup, CSS, and browser orchestration
   copy.js       # editable interface language and dynamic copy helpers
   game-rules.js # pure foundation/tableau placement rules
+  hint-engine.js # searches for moves that lead to real progress
   persistence.js # validated, versioned local storage with recovery copies
   deal-engine.js # deterministic seeded shuffle + winnable deal selection
   winnable-deals.js # generated, compact seed index shipped with the app

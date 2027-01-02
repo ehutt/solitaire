@@ -52,6 +52,7 @@ export default [
         WINNABLE_DEAL_CORPUS: "readonly",
         SolitaireCopy: "readonly",
         SolitairePersistence: "readonly",
+        SolitaireHints: "readonly",
         SolitaireRules: "readonly",
       },
     },

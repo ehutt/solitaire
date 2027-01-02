@@ -38,7 +38,7 @@ test("every service-worker shell entry exists and includes runtime modules", () 
   for (const relativePath of context.__shell) {
     if (relativePath !== ".") assertUsefulFile(relativePath);
   }
-  for (const moduleName of ["copy.js", "deal-engine.js", "game-rules.js", "persistence.js", "winnable-deals.js"]) {
+  for (const moduleName of ["copy.js", "deal-engine.js", "game-rules.js", "hint-engine.js", "persistence.js", "winnable-deals.js"]) {
     assert.ok(context.__shell.includes(moduleName), `${moduleName} is available offline`);
   }
 });
