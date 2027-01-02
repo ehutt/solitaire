@@ -402,7 +402,8 @@ test("Classic cascade stamps carry the ink and artwork of their DOM faces", asyn
       P.f = Array.from({ length: 4 }, (_, suit) =>
         cards.filter((card) => card.suit === suit).sort((a, b) => a.rank - b.rank));
       for (const card of cards) card.faceUp = true;
-      layout();
+      // At rest: a card still turning over is edge-on for a moment, and shows no ink.
+      withoutMotion(layout);
     });
     await page.waitForFunction(() => [...CASCADE_COURT_ART.values()].every((img) => img.complete && img.naturalWidth));
 
@@ -883,4 +884,116 @@ test("asking for the stock hint again keeps it glowing, then it fades", async ({
   });
   expect(glowing).toBe(1);
   await expect(page.locator(".stock-hint")).toHaveCount(0);
+});
+
+// A card on its foundation can be tapped back down, so a tap meant for a card
+// that has only just left the table must not count as one.
+test.describe("tapping a card on its way to the foundation", () => {
+  const A_SPADES = [1, 0], TWO_HEARTS = [2, 1], TWO_SPADES = [2, 0], THREE_HEARTS = [3, 1];
+
+  /** Deal these columns and foundation cards, with everything else in the stock. */
+  async function setUp(page, { tableau, foundation = [] }) {
+    await boot(page);
+    await page.evaluate(([columns, founded]) => {
+      const take = ([rank, suit]) => cards.find((c) => c.rank === rank && c.suit === suit);
+      P.f = [[], [], [], []]; P.waste = [];
+      founded.map(take).forEach((card) => P.f[card.suit].push(card));
+      P.t = Array.from({ length: 7 }, (_, c) => (columns[c] || []).map(take));
+      const used = new Set([...P.t, ...P.f].flat());
+      P.stock = cards.filter((c) => !used.has(c));
+      for (const c of cards) c.faceUp = used.has(c);
+      settings.autoComplete = false;
+      started = true; moves = 5; undoStack = [];
+      withoutMotion(layout); updateButtons();
+    }, [tableau, foundation]);
+  }
+  const centre = (page, [rank, suit]) => page.evaluate(([r, s]) => {
+    const box = els.get(cards.find((c) => c.rank === r && c.suit === s).id).getBoundingClientRect();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  }, [rank, suit]);
+  const pileOf = (page, [rank, suit]) => page.evaluate(([r, s]) =>
+    locate(cards.find((c) => c.rank === r && c.suit === s)).k, [rank, suit]);
+  /** Press and release twice in one task, so the card cannot land in between. */
+  const doubleTap = (page, [x, y]) => page.evaluate(([clientX, clientY]) => {
+    for (let i = 0; i < 2; i++) for (const type of ["pointerdown", "pointerup"])
+      document.elementFromPoint(clientX, clientY)
+        .dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX, clientY }));
+  }, [x, y]);
+
+  test("a double tap leaves an ace on its foundation", async ({ page }) => {
+    await setUp(page, { tableau: [[[9, 0], A_SPADES], [TWO_HEARTS]] });
+    await doubleTap(page, await centre(page, A_SPADES));
+    expect(await pileOf(page, A_SPADES)).toBe("f");
+  });
+
+  test("a double tap leaves a higher card on its foundation", async ({ page }) => {
+    await setUp(page, { tableau: [[[9, 0], TWO_SPADES], [THREE_HEARTS]], foundation: [A_SPADES] });
+    await doubleTap(page, await centre(page, TWO_SPADES));
+    expect(await pileOf(page, TWO_SPADES)).toBe("f");
+  });
+
+  test("a tap just after auto-move lifts an ace leaves it on its foundation", async ({ page }) => {
+    await setUp(page, { tableau: [[[9, 0], A_SPADES], [TWO_HEARTS]] });
+    const [x, y] = await centre(page, A_SPADES);
+    await page.evaluate(([clientX, clientY]) => {
+      settings.autoComplete = true;
+      autoMoveSafeCards();
+      for (const type of ["pointerdown", "pointerup"])
+        document.elementFromPoint(clientX, clientY)
+          .dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX, clientY }));
+    }, [x, y]);
+    expect(await pileOf(page, A_SPADES)).toBe("f");
+  });
+
+  test("tapping an ace at rest on its foundation leaves it there", async ({ page }) => {
+    await setUp(page, { tableau: [[TWO_HEARTS]], foundation: [A_SPADES] });
+    await page.mouse.click(...await centre(page, A_SPADES));
+    expect(await pileOf(page, A_SPADES)).toBe("f");
+  });
+
+  // Spades' foundation sits above the first column, and its cards rest close
+  // enough to the table that a small slip used to count as a drop there.
+  for (const from of ["foundation", "waste"]) test(`a tap that slips does not drop an ace from the ${from} onto the table`, async ({ page }) => {
+    await setUp(page, from === "waste" ? { tableau: [] } : { tableau: [[TWO_HEARTS]], foundation: [A_SPADES] });
+    if (from === "waste") await page.evaluate(() => {
+      const ace = cards.find((c) => c.rank === 1 && c.suit === 0);
+      const two = cards.find((c) => c.rank === 2 && c.suit === 1);
+      P.stock = P.stock.filter((c) => c !== ace && c !== two);
+      ace.faceUp = two.faceUp = true;
+      P.waste = [ace];
+      withoutMotion(layout);
+      // Under the waste, wherever that is.
+      const nearest = [...Array(7).keys()].sort((a, b) =>
+        Math.abs(G.xs(a) - G.slotPos.waste[0]) - Math.abs(G.xs(b) - G.slotPos.waste[0]))[0];
+      P.t[nearest] = [two];
+      withoutMotion(layout);
+    });
+    const [x, y] = await centre(page, A_SPADES);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 14);
+    await page.mouse.up();
+    expect(await pileOf(page, A_SPADES)).toBe("f");
+    // And it is drawn there, not left where the finger let go.
+    await expect.poll(() => page.evaluate(() => {
+      const box = els.get(cards.find((c) => c.rank === 1 && c.suit === 0).id).getBoundingClientRect();
+      const table = board.getBoundingClientRect(), [left, top] = G.slotPos.f0;
+      return Math.hypot(box.x - table.x - left, box.y - table.y - top);
+    })).toBeLessThan(1);
+  });
+
+  test("an ace can still be dragged onto the table on purpose", async ({ page }) => {
+    await setUp(page, { tableau: [[TWO_HEARTS]], foundation: [A_SPADES] });
+    await page.mouse.move(...await centre(page, A_SPADES));
+    await page.mouse.down();
+    await page.mouse.move(...await centre(page, TWO_HEARTS), { steps: 4 });
+    await page.mouse.up();
+    expect(await pileOf(page, A_SPADES)).toBe("t");
+  });
+
+  test("a higher card at rest on its foundation still comes down", async ({ page }) => {
+    await setUp(page, { tableau: [[THREE_HEARTS]], foundation: [A_SPADES, TWO_SPADES] });
+    await page.mouse.click(...await centre(page, TWO_SPADES));
+    expect(await pileOf(page, TWO_SPADES)).toBe("t");
+  });
 });
