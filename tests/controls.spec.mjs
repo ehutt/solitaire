@@ -907,6 +907,46 @@ test.describe("tapping a card on its way to the foundation", () => {
     expect(await pileOf(page, A_SPADES)).toBe("f");
   });
 
+  // Spades' foundation sits above the first column, and its cards rest close
+  // enough to the table that a small slip used to count as a drop there.
+  for (const from of ["foundation", "waste"]) test(`a tap that slips does not drop an ace from the ${from} onto the table`, async ({ page }) => {
+    await setUp(page, from === "waste" ? { tableau: [] } : { tableau: [[TWO_HEARTS]], foundation: [A_SPADES] });
+    if (from === "waste") await page.evaluate(() => {
+      const ace = cards.find((c) => c.rank === 1 && c.suit === 0);
+      const two = cards.find((c) => c.rank === 2 && c.suit === 1);
+      P.stock = P.stock.filter((c) => c !== ace && c !== two);
+      ace.faceUp = two.faceUp = true;
+      P.waste = [ace];
+      withoutMotion(layout);
+      // Under the waste, wherever that is.
+      const nearest = [...Array(7).keys()].sort((a, b) =>
+        Math.abs(G.xs(a) - G.slotPos.waste[0]) - Math.abs(G.xs(b) - G.slotPos.waste[0]))[0];
+      P.t[nearest] = [two];
+      withoutMotion(layout);
+    });
+    const [x, y] = await centre(page, A_SPADES);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 14);
+    await page.mouse.up();
+    expect(await pileOf(page, A_SPADES)).toBe("f");
+    // And it is drawn there, not left where the finger let go.
+    await expect.poll(() => page.evaluate(() => {
+      const box = els.get(cards.find((c) => c.rank === 1 && c.suit === 0).id).getBoundingClientRect();
+      const table = board.getBoundingClientRect(), [left, top] = G.slotPos.f0;
+      return Math.hypot(box.x - table.x - left, box.y - table.y - top);
+    })).toBeLessThan(1);
+  });
+
+  test("an ace can still be dragged onto the table on purpose", async ({ page }) => {
+    await setUp(page, { tableau: [[TWO_HEARTS]], foundation: [A_SPADES] });
+    await page.mouse.move(...await centre(page, A_SPADES));
+    await page.mouse.down();
+    await page.mouse.move(...await centre(page, TWO_HEARTS), { steps: 4 });
+    await page.mouse.up();
+    expect(await pileOf(page, A_SPADES)).toBe("t");
+  });
+
   test("a higher card at rest on its foundation still comes down", async ({ page }) => {
     await setUp(page, { tableau: [[THREE_HEARTS]], foundation: [A_SPADES, TWO_SPADES] });
     await page.mouse.click(...await centre(page, TWO_SPADES));

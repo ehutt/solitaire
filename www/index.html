@@ -2686,6 +2686,9 @@ window.addEventListener("pointerup", e=>{
   if(settings.autoComplete !== false && d.stack.length===1 && canSafelyAutoFound(d.card)){
     moveStack(d.stack,"f",d.card.suit); return;
   }
+  // An ace belongs on its foundation, so a finger that only slipped still meant
+  // to tap it. Judged as a drop, it could land on the column just below.
+  if(d.card.rank===1 && Math.hypot(dx,dy)<G.cw/2){ layout(); smartMove(d.card); return }
   if(d.stack.length===1 && canFound(d.card)){
     const f = d.card.suit;
     const [x,y] = G.slotPos["f"+f];
