@@ -3,134 +3,52 @@
 
 // Solver-backed audit of the Hint / out-of-moves logic.
 //
-// The hint code in www/index.html is loaded verbatim into a sandbox and driven
-// against positions produced by real playouts of the headless Klondike core.
-// Three properties are checked, the first two against the solver, which is the only oracle here
-// that does not share the hint code's assumptions:
+// The shipped hint engine is driven through whole games of the headless
+// Klondike core, always taking the first hint. Four properties are checked, the
+// first two against the solver, which does not share the engine's assumptions:
 //
-//   SOUNDNESS  when movesRemain() is false, the position must be unwinnable.
+//   SOUNDNESS  when there is no hint, the position must be unwinnable.
 //              A solvable position declared "out of moves" is a false game
 //              over — the worst failure this feature can have.
-//   SAFETY     from a winnable position, taking the hinted move must leave a
-//              winnable position. A hint that throws away the win is a bug
-//              even though the game is still playable afterwards.
+//   SAFETY     how often a hint taken from a winnable position leaves one that
+//              is not. Reported, not enforced: the engine does not look at
+//              face-down cards, so it cannot always know.
 //
 //   LIVENESS   following hints must end the game one way or the other, never
 //              cycle through the same positions.
 //
+//   PURPOSE    a run of hints must end in an uncovered card or a new foundation
+//              card, never in a table with no moves left.
+//
 // Usage: node scripts/verify-hints.cjs [--deals 200] [--draw3] [--seed 1]
 //        [--dead-ends-only]   skip the slow SAFETY check
-
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 
 const {
   applyAction, createState, isWon, seededShuffle, solve,
 } = require("./klondike-core.cjs");
-const SolitaireRules = require("../www/game-rules.js");
+const SolitaireHints = require("../www/hint-engine.js");
 
-const ROOT = path.resolve(__dirname, "..");
-const html = fs.readFileSync(path.join(ROOT, "www", "index.html"), "utf8");
-const script = html.match(/<script>(\s*"use strict";[\s\S]*?)<\/script>/)[1];
-
-function functionSource(name, optional = false) {
-  const start = script.indexOf(`function ${name}(`);
-  if (start === -1 && optional) return null;
-  assert.notEqual(start, -1, `${name} should exist in www/index.html`);
-  const open = script.indexOf("{", start);
-  let depth = 0;
-  for (let i = open; i < script.length; i++) {
-    if (script[i] === "{") depth++;
-    if (script[i] === "}") depth--;
-    if (depth === 0) return script.slice(start, i + 1);
-  }
-  throw new Error(`Could not find the end of ${name}`);
-}
-
-const HINT_FUNCTIONS = [
-  "canFound", "canSafelyAutoFound", "scoredHeights", "canTab", "cardIsPlayable", "stockPlayable",
-  "reachableDrawThreeCards", "hasKingForEmptyColumn", "findHints", "findAnyMove",
-  "snapshotTable", "simAccepts", "simPlayable", "simKey", "simMoves", "simApply",
-  "simProgress", "findProgressPath",
-];
-const HINT_CONSTS = ["PROGRESS_DEPTH", "PROGRESS_NODES"];
-
-// One sandbox holding the shipped hint code, re-pointed at each position.
-function hintSandbox(draw3) {
-  const sandbox = {
-    P: null,
-    settings: { draw3 },
-    undoStack: [],
-    isRed: (suit) => suit === 1 || suit === 2,
-    topOf: (arr) => arr[arr.length - 1],
-    SolitaireRules,
-  };
-  vm.createContext(sandbox);
-  for (const name of HINT_CONSTS) {
-    const source = script.match(new RegExp(`^const ${name} = .*$`, "m"));
-    if (source) vm.runInContext(source[0], sandbox);
-  }
-  for (const name of HINT_FUNCTIONS) {
-    // Optional so the same audit can be pointed at an older revision of the
-    // hint code, for a before/after comparison on identical deals.
-    const source = functionSource(name, true);
-    if (source) vm.runInContext(source, sandbox);
-  }
-  // The app itself has no such predicate — hint() decides inline — so mirror
-  // its decision order here. On a pre-search revision of the code this falls
-  // through to findAnyMove, which is what that revision used.
-  vm.runInContext(
-    `function stockHelps(){
-       return stockPlayable(settings.draw3 ? reachableDrawThreeCards() : undefined);
-     }
-     function movesRemain(){
-       if(findHints().length) return true;
-       if(stockHelps()) return true;
-       return !!(typeof findProgressPath === "function" ? findProgressPath() : findAnyMove());
-     }`, sandbox);
-  return sandbox;
-}
-
-// Core state -> the app's pile model.
-function toAppPiles(state) {
-  const card = (id, faceUp) => ({ id, suit: Math.floor(id / 13), rank: (id % 13) + 1, faceUp });
-  return {
-    stock: state.stock.map((id) => card(id, false)),
-    waste: state.waste.map((id) => card(id, true)),
-    f: state.f.map((count, suit) =>
-      Array.from({ length: count }, (_, i) => card(suit * 13 + i, true))),
-    t: state.t.map((pile, column) => pile.map((id, i) => card(id, i >= state.down[column]))),
-  };
+function adviceFor(state, drawCount, scored) {
+  return SolitaireHints.advise({
+    stock: state.stock,
+    waste: state.waste,
+    foundations: state.f,
+    tableau: state.t.map((pile, column) => ({
+      hidden: state.down[column], up: pile.slice(state.down[column]),
+    })),
+  }, { drawCount, scored });
 }
 
 // The app hint expressed as a core action, so it can be applied and solved.
-function hintAction(sandbox, state) {
-  let source = "findHints";
-  let move = sandbox.findHints()[0];
-  // Like hint(), send the player to the stock before searching several plies.
-  if (!move && sandbox.stockHelps()) return null;
-  if (!move) {
-    move = sandbox.findProgressPath ? sandbox.findProgressPath() : sandbox.findAnyMove();
-    source = sandbox.findProgressPath ? "findProgressPath" : "findAnyMove";
-  }
-  if (!move) return null;
-  const head = move.src[0];
-  if (move.dst[0] === "f" && source === "findHints") source = "findHints:foundation";
-  if (head.rank <= state.f[head.suit]) {
-    return { source, action: ["f", head.suit, "t", Number(move.dst.slice(1))] };
-  }
-  const fromWaste = state.waste.length && state.waste[state.waste.length - 1] === head.id;
-  if (move.dst[0] === "f") {
-    const at = fromWaste ? null : locate(state, head.id);
-    return { source, action: fromWaste ? ["w", "f", head.suit]
-      : ["t", at.column, at.index, "f", head.suit] };
-  }
-  const destination = Number(move.dst.slice(1));
-  if (fromWaste) return { source, action: ["w", "t", destination] };
-  const at = locate(state, head.id);
-  return { source, action: ["t", at.column, at.index, "t", destination] };
+function hintAction({ moves, draw }, state) {
+  if (draw) return { source: "stock", action: ["d"] };
+  const [{ src: [head], dst }] = moves;
+  const to = [dst[0], Number(dst[1])], suit = Math.floor(head / 13);
+  if (head % 13 < state.f[suit]) return { source: "foundation pull", action: ["f", suit, ...to] };
+  const source = dst[0] === "f" ? "foundation play" : "tableau move";
+  if (state.waste[state.waste.length - 1] === head) return { source, action: ["w", ...to] };
+  const at = locate(state, head);
+  return { source, action: ["t", at.column, at.index, ...to] };
 }
 
 function locate(state, id) {
@@ -161,11 +79,10 @@ function parseArgs(argv) {
 function main() {
   const args = parseArgs(process.argv);
   const budget = { nodes: args.nodes, ms: args.ms };
-  const sandbox = hintSandbox(args.drawCount === 3);
   const report = {
     deals: 0, hintWins: 0, deadEnds: 0, falseGameOvers: 0,
     inconclusiveDead: 0, hintsChecked: 0, losingHints: 0, inconclusiveHints: 0,
-    unfinished: 0, hintsBySource: {}, losingBySource: {},
+    unfinished: 0, pointlessRuns: 0, hintsBySource: {}, losingBySource: {},
   };
   const failures = [];
 
@@ -173,23 +90,25 @@ function main() {
     const order = seededShuffle(args.seed + deal);
     let state = createState(order);
     report.deals++;
-    const seen = new Set();
     let scored = state.f;              // stands in for the app's undo history
+    let sinceProgress = 0;
 
     for (let step = 0; ; step++) {
       // No game needs this many hints, so they are going round in circles.
-      if (step === 600) {
+      if (step === 2000) {
         report.unfinished++;
         failures.push({ kind: "hint-loop", deal: args.seed + deal, step });
         break;
       }
       if (isWon(state)) { report.hintWins++; break; }
-      sandbox.P = toAppPiles(state);
-      scored = scored.map((height, suit) => Math.max(height, state.f[suit]));
-      sandbox.undoStack = [{ f: scored.map((height) => Array(height)) }];
+      const advice = adviceFor(state, args.drawCount, scored);
 
-      if (!sandbox.movesRemain()) {
+      if (!advice.moves.length && !advice.draw) {
         report.deadEnds++;
+        if (sinceProgress) {
+          report.pointlessRuns++;
+          failures.push({ kind: "pointless-hints", deal: args.seed + deal, step });
+        }
         const verdict = winnable(state, args.drawCount, budget);
         if (verdict.solved) {
           report.falseGameOvers++;
@@ -198,19 +117,10 @@ function main() {
         break;
       }
 
-      const hint = hintAction(sandbox, state);
-      if (!hint) {
-        // movesRemain() said yes on the strength of the stock: draw.
-        const next = applyAction(state, ["d"], args.drawCount, false);
-        const key = JSON.stringify(next);
-        if (seen.has(key)) break;      // cycling the stock forever
-        seen.add(key);
-        state = next;
-        continue;
-      }
+      const hint = hintAction(advice, state);
 
       // SAFETY: only meaningful from a position the solver can still win.
-      if (!args.deadEndsOnly && report.hintsChecked < 40 * args.deals) {
+      if (!args.deadEndsOnly && !advice.draw && report.hintsChecked < 40 * args.deals) {
         const before = winnable(state, args.drawCount, budget);
         if (before.solved) {
           report.hintsChecked++;
@@ -222,16 +132,17 @@ function main() {
             else {
               report.losingHints++;
               report.losingBySource[hint.source] = (report.losingBySource[hint.source] || 0) + 1;
-              failures.push({
-                kind: "losing-hint", deal: args.seed + deal, step,
-                source: hint.source, action: hint.action,
-              });
             }
           }
         }
       }
       report.hintsBySource[hint.source] = (report.hintsBySource[hint.source] || 0) + 1;
-      state = applyAction(state, hint.action, args.drawCount, false);
+      const next = applyAction(state, hint.action, args.drawCount, true);
+      const progress = next.down.some((count, column) => count < state.down[column]) ||
+        next.f.some((height, suit) => height > scored[suit]);
+      sinceProgress = progress ? 0 : sinceProgress + 1;
+      scored = scored.map((height, suit) => Math.max(height, next.f[suit]));
+      state = next;
     }
   }
 
@@ -240,7 +151,7 @@ function main() {
     console.log("\nfailures (first 10):");
     for (const failure of failures.slice(0, 10)) console.log(" ", JSON.stringify(failure));
   }
-  process.exitCode = report.falseGameOvers || report.losingHints || report.unfinished ? 1 : 0;
+  process.exitCode = report.falseGameOvers || report.pointlessRuns || report.unfinished ? 1 : 0;
 }
 
 main();

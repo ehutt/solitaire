@@ -1821,6 +1821,7 @@
 <script src="deal-engine.js"></script>
 <script src="winnable-deals.js"></script>
 <script src="game-rules.js"></script>
+<script src="hint-engine.js"></script>
 <script src="copy.js"></script>
 <script>
 "use strict";
@@ -2711,53 +2712,19 @@ window.addEventListener("pointercancel", ()=>{
 });
 
 /* ================= hint ================= */
-// Every single move worth recommending, best first. Hint shows them all in turn.
-function findHints(){
-  const hints = [];
-  const add = (src,dst)=>hints.push({src,dst});
-  const wTop = topOf(P.waste);
-  const scored = scoredHeights();
-  const gains = card => card.rank>scored[card.suit] && canFound(card);
-  const ready = P.t.map(topOf).filter(card=>card && card.faceUp && gains(card));
-  if(wTop && canFound(wTop)) ready.unshift(wTop);
-  // Foundation plays come first, but only the ones that cannot strand a card
-  // the tableau still needs — the same test autoplay applies. Sending a card
-  // up too early is the classic way a winnable deal is lost, so the risky
-  // ones wait below the reveals rather than leading the recommendation.
-  // A safe card belongs on its foundation, so no other home is offered for it.
-  const safe = ready.filter(canSafelyAutoFound);
-  for(const card of safe) add([card],"f"+card.suit);
-  // useful tableau runs
-  for(let c=0;c<7;c++){
-    const pile = P.t[c];
-    const fi = pile.findIndex(x=>x.faceUp);
-    if(fi<0 || safe.includes(pile[fi])) continue;
-    const head = pile[fi];
-    let emptyOffered = false;                     // empty columns are all alike
-    for(let d2=0; d2<7; d2++){
-      if(d2===c || !canTab(head,d2)) continue;
-      const empty = P.t[d2].length===0;
-      if(empty && emptyOffered) continue;
-      const reveals = fi>0;                       // uncovers a face-down card
-      // Emptying a fully exposed column is only progress when another exposed
-      // king can actually use that space. Otherwise the move is immediately
-      // reversible and Hint can bounce the same run between two columns.
-      const frees = fi===0 && !empty && hasKingForEmptyColumn(c);
-      if(reveals || frees) add(pile.slice(fi),"t"+d2);
-      emptyOffered ||= empty;
-    }
-  }
-  // The foundation plays held back above. Still progress, so they keep the
-  // deal off the out-of-moves dialog; they just are not the first advice.
-  for(const card of ready) if(!safe.includes(card)) add([card],"f"+card.suit);
-  if(wTop && !safe.includes(wTop)){
-    const col = P.t.findIndex((pile,c)=>!pile.length && canTab(wTop,c));
-    for(let c=0;c<7;c++) if(canTab(wTop,c) && (P.t[c].length || c===col)) add([wTop],"t"+c);
-  }
-  return hints;
+// What to recommend: every move worth making, best first, or a turn of the
+// stock. Neither means the game cannot be won from here. See hint-engine.js.
+function findHints(drawCount = settings.draw3 ? 3 : 1){
+  const ids = pile=>pile.map(c=>c.id);
+  const byId = new Map(cards.map(c=>[c.id,c]));
+  const {moves,draw} = SolitaireHints.advise({
+    stock:ids(P.stock), waste:ids(P.waste), foundations:P.f.map(pile=>pile.length),
+    tableau:P.t.map(pile=>({hidden:pile.filter(c=>!c.faceUp).length, up:ids(pile.filter(c=>c.faceUp))}))
+  }, {drawCount, scored:scoredHeights()});
+  return {moves:moves.map(({src,dst})=>({src:src.map(id=>byId.get(id)), dst})), draw};
 }
 // Every legal card-to-card move on the table, including partial face-up runs
-// and moves that only shuffle cards between columns. findHints deliberately
+// and moves that only shuffle cards between columns. Hint deliberately
 // skips these because they make no progress — but "makes no progress" is not
 // "is not a move", and only the latter means the deal is actually dead. Any
 // face-up card is draggable with everything above it, so enumerating face-up
@@ -2791,126 +2758,6 @@ function findAnyMove(){
   }
   return null;
 }
-/* --- bounded lookahead for positions where no single move helps ---
-Such a table is not necessarily dead: a few relocations in a row can expose a
-face-down card, open a usable column, or free a card for a foundation when no
-single move can. The top card of a foundation is in play too, and bringing one
-back down is sometimes the only way to give a buried column somewhere to go.
-The search below explores those lines (stock draws are handled separately) and
-returns the FIRST move of the shortest line that actually reaches progress.
-So a hint is either a move that advances the game or the honest report that
-none exists — never a shuffle offered for its own sake. */
-const PROGRESS_DEPTH = 8;       // plies of shuffling to look through
-const PROGRESS_NODES = 20000;   // hard ceiling so a hint always returns fast
-// Columns as {hidden, up}: face-down cards are opaque, so revealing one is a
-// goal and never something the simulation has to model the value of.
-// Foundations are heights; their cards are always ace through that rank.
-function snapshotTable(){
-  return {
-    cols: P.t.map(pile=>{
-      const fi = pile.findIndex(c=>c.faceUp);
-      return fi<0 ? {hidden:pile.length, up:[]} : {hidden:fi, up:pile.slice(fi)};
-    }),
-    f: P.f.map(pile=>pile.length)
-  };
-}
-function simAccepts(state, col, card){
-  const pile = state.cols[col];
-  if(!pile.up.length) return !pile.hidden && card.rank===13;
-  const top = topOf(pile.up);
-  return isRed(top.suit)!==isRed(card.suit) && top.rank===card.rank+1;
-}
-function simPlayable(state, card){
-  if(card.rank===state.f[card.suit]+1) return true;
-  for(let c=0;c<7;c++) if(simAccepts(state,c,card)) return true;
-  return false;
-}
-function simKey(state){
-  // Foundation heights follow from which cards are on the columns.
-  return state.cols.map(p=>p.hidden+":"+p.up.map(c=>c.id).join(".")).join("|");
-}
-function simMoves(state){
-  const out = [];
-  for(let c=0;c<7;c++){
-    const up = state.cols[c].up;
-    for(let i=0;i<up.length;i++){
-      for(let d=0;d<7;d++){
-        if(d===c || !simAccepts(state,d,up[i])) continue;
-        // Sliding a whole exposed column into an empty one only relocates it.
-        if(i===0 && !state.cols[c].hidden && !state.cols[d].up.length) continue;
-        out.push({src:up.slice(i), from:"t"+c, dst:"t"+d});
-      }
-    }
-    const top = topOf(up);
-    if(top && top.rank===state.f[top.suit]+1) out.push({src:[top], from:"t"+c, dst:"f"+top.suit});
-  }
-  // Last, so a line that leaves the foundations alone wins a tie.
-  for(let s=0;s<4;s++){
-    const top = P.f[s][state.f[s]-1];
-    if(!top) continue;
-    for(let d=0;d<7;d++) if(simAccepts(state,d,top)) out.push({src:[top], from:"f"+s, dst:"t"+d});
-  }
-  return out;
-}
-function simApply(state, mv){
-  const next = {cols:state.cols.map(p=>({hidden:p.hidden, up:p.up.slice()})), f:state.f.slice()};
-  if(mv.from[0]==="f") next.f[+mv.from.slice(1)]--;
-  else next.cols[+mv.from.slice(1)].up.splice(-mv.src.length);
-  if(mv.dst[0]==="f") next.f[+mv.dst.slice(1)]++;
-  else next.cols[+mv.dst.slice(1)].up.push(...mv.src);
-  return next;
-}
-// Progress = uncovering a face-down card, opening a column a king can use, or
-// putting a new card within reach of a foundation or a stock card within reach
-// of the table, or winning outright. Only foundation plays above `goals.scored`
-// count; see scoredHeights.
-function simProgress(state, mv, next, goals){
-  if(next.f.every(height=>height===13)) return true;
-  if(mv.from[0]==="t"){
-    const col = +mv.from.slice(1);
-    if(!next.cols[col].up.length &&
-       (state.cols[col].hidden || hasKingForEmptyColumn(col))) return true;
-  }
-  for(const pile of next.cols){
-    const top = topOf(pile.up);
-    if(top && top.rank>goals.scored[top.suit] && top.rank===next.f[top.suit]+1) return true;
-  }
-  return goals.stock.some(card=>simPlayable(next,card));
-}
-function findProgressPath(){
-  const start = snapshotTable();
-  const pool = settings.draw3 ? reachableDrawThreeCards() : P.stock.concat(P.waste);
-  const goals = {scored:scoredHeights(), stock:pool.filter(card=>!simPlayable(start,card))};
-  const seen = new Set([simKey(start)]);
-  let frontier = [{state:start, first:null}];
-  let nodes = 0;
-  for(let depth=1; depth<=PROGRESS_DEPTH && frontier.length; depth++){
-    const nextFrontier = [];
-    for(const node of frontier){
-      for(const mv of simMoves(node.state)){
-        if(++nodes > PROGRESS_NODES) return null;
-        const first = node.first || mv;
-        const child = simApply(node.state, mv);
-        if(simProgress(node.state, mv, child, goals)) return {src:first.src, dst:first.dst, depth};
-        const key = simKey(child);
-        if(seen.has(key)) continue;
-        seen.add(key);
-        nextFrontier.push({state:child, first});
-      }
-    }
-    frontier = nextFrontier;
-  }
-  return null;
-}
-function hasKingForEmptyColumn(excludeCol){
-  // In draw-three, only cards that actually reach the top of the waste can
-  // use the newly opened column. Buried kings are handled by the draw-one
-  // offer instead of making a reversible tableau shuffle look productive.
-  const stockCards = settings.draw3 ? reachableDrawThreeCards() : P.stock.concat(P.waste);
-  if(stockCards.some(card=>card.rank===13)) return true;
-  return P.t.some((pile,col)=> col!==excludeCol &&
-    pile.some((card,i)=> card.faceUp && card.rank===13 && i>0));
-}
 function pulseEl(el, className="hint"){
   if(!el) return;
   // Clear any prior pulse, force a reflow so the animation restarts, then
@@ -2926,35 +2773,6 @@ function pulseStock(){
   const topStock = topOf(P.stock);
   if(topStock){ pulseEl(els.get(topStock.id),"stock-hint"); return; }
   pulseEl(board.querySelector('.ph[data-slot="stock"]'),"stock-hint");
-}
-function cardIsPlayable(c){
-  if(canFound(c)) return true;
-  for(let col=0;col<7;col++) if(canTab(c,col)) return true;
-  return false;
-}
-// Could any supplied stock/waste card land somewhere if it reaches the top?
-function stockPlayable(pool=P.stock.concat(P.waste)){
-  return pool.some(cardIsPlayable);
-}
-// Enumerate the cards that can genuinely become the waste's top card while
-// cycling the current draw-three stock without removing anything. A buried
-// playable card outside this set is precisely the draw-three deadlock case.
-function reachableDrawThreeCards(){
-  const stock = P.stock.slice(), waste = P.waste.slice();
-  const reachable = new Map(), seen = new Set();
-  while(stock.length || waste.length){
-    const key = stock.map(c=>c.id).join(",") + "|" + waste.map(c=>c.id).join(",");
-    if(seen.has(key)) break;
-    seen.add(key);
-    const exposed = topOf(waste);
-    if(exposed) reachable.set(exposed.id, exposed);
-    if(!stock.length){
-      while(waste.length) stock.push(waste.pop());
-    } else {
-      for(let i=0;i<3 && stock.length;i++) waste.push(stock.pop());
-    }
-  }
-  return [...reachable.values()];
 }
 // The pile's landing position for a ghost preview.
 function slotXY(dst){
@@ -3025,29 +2843,21 @@ function hint(){
   if(autoRunning || won || drag) return;
   hintUsed = true;
   saveGame();
-  const hints = findHints();
+  const {moves:hints, draw:turnStock} = findHints();
   if(hints.length){
     showHints(hints);
     return;
   }
-  const helps = stockPlayable();
-  if(helps){
-    if(!settings.draw3 || stockPlayable(reachableDrawThreeCards())){
-      pulseStock();
-      toast(P.stock.length ? Copy.text.drawFromStock : Copy.text.recycleStock,true);
-      return;
-    }
-  }
-  // No single move helps and neither does the stock. Search a few plies for a
-  // line that does reach something — a reveal, a usable column, a card freed
-  // for a foundation — and hint the first move of it.
-  const path = findProgressPath();
-  if(path){
-    ghostMove(path);
+  if(turnStock){
+    pulseStock();
+    toast(P.stock.length ? Copy.text.drawFromStock : Copy.text.recycleStock,true);
     return;
   }
-  // helps + draw three: a playable card exists, but only draw one reaches it.
-  if(helps){ showDrawOneOffer(); return }
+  // Nothing helps when drawing three, but a buried card might when drawing one.
+  if(settings.draw3){
+    const drawOne = findHints(1);
+    if(drawOne.moves.length || drawOne.draw){ showDrawOneOffer(); return }
+  }
   showStuck();
 }
 function configureDialog(mode,actions){

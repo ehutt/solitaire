@@ -17,27 +17,10 @@ function loadFunction(name) {
   return eval(`(${match[0]})`);
 }
 
-const reachableDrawThreeCards = loadFunction("reachableDrawThreeCards");
 const localDayNum = loadFunction("localDayNum");
 const normalizeDailyWins = loadFunction("normalizeDailyWins");
 const displayStreak = loadFunction("displayStreak");
 const winTitleFor = loadFunction("winTitleFor");
-
-test("draw-three reachability excludes cards permanently buried in each packet", () => {
-  global.P = {
-    stock: [0, 1, 2, 3, 4, 5].map((id) => ({ id })),
-    waste: [],
-  };
-  assert.deepEqual(reachableDrawThreeCards().map(({ id }) => id), [3, 0]);
-});
-
-test("draw-three reachability respects a partially played stock cycle", () => {
-  global.P = {
-    stock: [0, 1, 2].map((id) => ({ id })),
-    waste: [5, 4, 3].map((id) => ({ id })),
-  };
-  assert.deepEqual(reachableDrawThreeCards().map(({ id }) => id), [3, 0]);
-});
 
 test("automatic foundation moves stay conservative above rank two", () => {
   const foundations = [[], [], [], []];

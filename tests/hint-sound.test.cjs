@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const SolitaireRules = require("../www/game-rules.js");
+const SolitaireHints = require("../www/hint-engine.js");
 
 const html = fs.readFileSync(path.join(__dirname, "..", "www", "index.html"), "utf8");
 const deckBuilder = fs.readFileSync(path.join(__dirname, "..", "assets", "build-crehore-deck.py"), "utf8");
@@ -461,31 +462,27 @@ function ruleContext(P) {
     isRed: (s) => s === 1 || s === 2,
     topOf: (arr) => arr[arr.length - 1],
     SolitaireRules,
+    SolitaireHints,
+    cards: [P.stock, P.waste, ...P.f, ...P.t].flat(),
     heldCards: new Set(),
     undoStack: [],
   };
   vm.createContext(context);
-  for (const line of ["PROGRESS_DEPTH", "PROGRESS_NODES"]) {
-    const source = script.match(new RegExp(`^const ${line} = .*$`, "m"));
-    assert.ok(source, `${line} should exist`);
-    vm.runInContext(source[0], context);
-  }
   for (const name of [
     "canFound", "canSafelyAutoFound", "scoredHeights", "canTab", "findAnyMove", "findHints",
-    "hasKingForEmptyColumn", "reachableDrawThreeCards", "safeAutoMoveCandidate",
-    "snapshotTable", "simAccepts", "simPlayable", "simKey", "simMoves", "simApply",
-    "simProgress", "findProgressPath",
+    "safeAutoMoveCandidate",
   ]) {
     vm.runInContext(functionSource(name), context);
   }
   return context;
 }
 
-test("findAnyMove sees partial-run shuffles that findHints deliberately skips", () => {
+test("a shuffle that leads nowhere is legal, but never a hint", () => {
   const { P, run } = shuffleOnlyTable();
   const context = ruleContext(P);
 
-  assert.equal(context.findHints()[0], undefined, "no progress-making move exists");
+  const { moves, draw } = context.findHints();
+  assert.deepEqual([moves.length, draw], [0, false]);
   const fallback = context.findAnyMove();
   assert.ok(fallback, "a legal move still exists");
   assert.deepEqual(fallback.src, run);
@@ -504,36 +501,6 @@ test("findAnyMove reports a genuinely dead table as having no moves", () => {
   assert.equal(context.findAnyMove(), null);
 });
 
-test("a shuffle-only table has no progress path, so hint reports it stuck", () => {
-  const { P } = shuffleOnlyTable();
-  const context = ruleContext(P);
-
-  assert.equal(context.findHints()[0], undefined, "no single move makes progress");
-  assert.ok(context.findAnyMove(), "shuffles are still legal");
-  assert.equal(context.findProgressPath(), null, "but none of them lead anywhere");
-});
-
-test("hint searches several plies for a line that reaches real progress", () => {
-  const card = (id, suit, rank) => ({ id, suit, rank, faceUp: true });
-  const down = (id, suit, rank) => ({ id, suit, rank, faceUp: false });
-  const sevenS = card(6, 0, 7), eightH = card(20, 1, 8);
-  const sevenD = card(32, 2, 7), eightS = card(7, 0, 8);
-  const P = {
-    stock: [], waste: [], f: [[], [], [], []],
-    // 7♠ can only come off onto 8♥, which is buried under 7♦. Parking 7♦ on
-    // 8♠ makes no progress by itself but opens the reveal one move later.
-    t: [[down(51, 3, 13), sevenS], [eightH, sevenD], [eightS], [], [], [], []],
-  };
-  const context = ruleContext(P);
-
-  assert.equal(context.findHints()[0], undefined, "no single move makes progress");
-  const path = context.findProgressPath();
-  assert.ok(path, "a two-move line reaches a face-down card");
-  assert.deepEqual(path.src, [sevenD]);
-  assert.equal(path.dst, "t2");
-  assert.equal(path.depth, 2);
-});
-
 // The reported position: 5♦ covers a face-down ace and its only home is the 6♠
 // already on the foundation. A red seven is waiting to take that six.
 function foundationRescueTable() {
@@ -547,63 +514,25 @@ function foundationRescueTable() {
       stock: [], waste: [], f: [[...upTo(0, 5), sixS], upTo(1, 5), upTo(2, 3), []],
       t: [[hiddenAce, fiveD], [sevenH], [], [], [], [], []],
     },
-    sixS, sevenH, fiveD,
+    sixS, fiveD,
   };
 }
 
-test("hint brings a foundation card back down when that frees a buried card", () => {
-  const { P, sixS, sevenH, fiveD } = foundationRescueTable();
+test("hint reads the table, and knows which foundation cards have been up before", () => {
+  const { P, sixS, fiveD } = foundationRescueTable();
   const context = ruleContext(P);
 
-  assert.equal(context.findHints()[0], undefined, "no single move makes progress");
-  const path = context.findProgressPath();
-  assert.ok(path, "the deal must not be reported as lost");
-  assert.deepEqual([...path.src], [sixS]);
-  assert.equal(path.dst, "t1");
-  assert.equal(path.depth, 2);
+  const [pull] = context.findHints().moves;
+  assert.equal(pull.src[0], sixS, "the deal must not be reported as lost");
+  assert.equal(pull.dst, "t1");
 
   // Follow it: the next hint uncovers the ace instead of undoing the move.
   context.undoStack = [{ f: P.f.map((pile) => pile.slice()) }];
   P.t[1].push(P.f[0].pop());
-  const next = context.findHints()[0];
-  assert.deepEqual([...next.src], [fiveD]);
-  assert.equal(next.dst, "t1");
-  assert.equal(P.t[1][0], sevenH);
-});
-
-test("hint brings a foundation card down to give a stock card a home", () => {
-  const { P, sixS, fiveD } = foundationRescueTable();
-  P.t[0] = [];
-  P.stock = [fiveD];
-  const context = ruleContext(P);
-
-  const path = context.findProgressPath();
-  assert.deepEqual([...path.src], [sixS]);
-  assert.equal(path.dst, "t1");
-});
-
-test("replacing a card that came down from a foundation is not progress", () => {
-  const { P } = foundationRescueTable();
-  const context = ruleContext(P);
-  P.t = [[], [P.t[1][0], P.f[0].at(-1)], [], [], [], [], []];
-  const before = { f: P.f.map((pile) => pile.slice()) };
-  P.f[0].pop();
-
-  assert.equal(context.findHints()[0].dst, "f0", "a six that never went up is worth playing");
-  context.undoStack = [before];
-  assert.equal(context.findHints()[0], undefined, "one that was already up is not");
-  assert.equal(context.findProgressPath(), null);
-});
-
-test("hint still finishes the game when the last card has been up before", () => {
-  const { P } = foundationRescueTable();
-  P.f = [0, 1, 2, 3].map((suit) =>
-    Array.from({ length: 13 }, (_, i) => ({ id: suit * 13 + i, suit, rank: i + 1, faceUp: true })));
-  const context = ruleContext(P);
-  context.undoStack = [{ f: P.f.map((pile) => pile.slice()) }];
-  P.t = [[P.f[2].pop()], [], [], [], [], [], []];
-
-  assert.equal(context.findProgressPath().dst, "f2");
+  const { moves } = context.findHints();
+  assert.equal(moves.length, 1);
+  assert.equal(moves[0].src[0], fiveD);
+  assert.equal(moves[0].dst, "t1");
 });
 
 test("auto-move does not send a card the player took back straight up", () => {
@@ -627,61 +556,6 @@ test("moving cards tracks which foundation cards the player took back", () => {
   assert.ok(context.heldCards.has(sixS), "held while nothing is built on it");
   context.moveStack([fiveD], "t", 1);
   assert.equal(context.heldCards.size, 0, "released once it has done its job");
-});
-
-test("hint never offers a shuffle for its own sake", () => {
-  const hintSource = functionSource("hint");
-  const searchAt = hintSource.indexOf("findProgressPath()");
-  const stuckAt = hintSource.indexOf("showStuck()");
-  assert.notEqual(searchAt, -1, "hint searches for a productive line");
-  assert.ok(searchAt < stuckAt, "the search runs before showStuck");
-  assert.doesNotMatch(hintSource, /findAnyMove/, "no blind shuffle fallback");
-});
-
-test("hint prefers a reveal over a foundation play that could strand a card", () => {
-  const card = (id, suit, rank) => ({ id, suit, rank, faceUp: true });
-  const down = (id, suit, rank) => ({ id, suit, rank, faceUp: false });
-  const fiveS = card(4, 0, 5), sevenH = card(19, 1, 7), eightS = card(7, 0, 8);
-  // ♠5 fits the spade foundation, but ♦ is only up to 3 — sending it up now
-  // can strand a red four. Uncovering a face-down card costs nothing.
-  const P = {
-    stock: [], waste: [], f: [Array(4), Array(4), Array(3), []],
-    t: [[fiveS], [down(51, 3, 13), sevenH], [eightS], [], [], [], []],
-  };
-  const context = ruleContext(P);
-
-  const reveal = context.findHints()[0];
-  assert.deepEqual([...reveal.src].map((c) => c.id), [sevenH.id]);
-  assert.equal(reveal.dst, "t2");
-
-  // With no reveal available the risky foundation play is still offered, so
-  // the deal never looks stuck when a legal advancing move exists.
-  P.t[1] = [sevenH];
-  const risky = context.findHints()[0];
-  assert.deepEqual([...risky.src].map((c) => c.id), [fiveS.id]);
-  assert.equal(risky.dst, "f0");
-});
-
-test("hint lists every useful move, best first, without repeating itself", () => {
-  const card = (id, faceUp = true) => ({
-    id, suit: Math.floor(id / 13), rank: (id % 13) + 1, faceUp,
-  });
-  const redSeven = card(19), blackEight = card(7), otherEight = card(46);
-  const king = card(12), wasteFour = card(29);
-  const P = {
-    stock: [], waste: [wasteFour], f: [[], [], [26, 27, 28].map((id) => card(id)), []],
-    t: [[card(51, false), redSeven], [blackEight], [otherEight], [card(50, false), king], [], [], [card(4)]],
-  };
-  const context = ruleContext(P);
-
-  assert.deepEqual(
-    Array.from(context.findHints(), ({ src, dst }) => [src[0].id, dst]),
-    [
-      [redSeven.id, "t1"], [redSeven.id, "t2"],
-      [king.id, "t4"],                          // one empty column, not both
-      [wasteFour.id, "f2"], [wasteFour.id, "t6"],
-    ],
-  );
 });
 
 test("the end-game overlay can restart the same deal", () => {
