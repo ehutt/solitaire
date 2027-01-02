@@ -2639,6 +2639,7 @@ board.addEventListener("pointerdown", e=>{
   else if(loc.k==="waste"){ if(card!==topOf(P.waste)) return; stack=[card] }
   else stack = card===topOf(loc.arr) ? [card] : null;
   if(!stack) return;
+  clearHints();                          // the player has moved on
   drag = {
     card, stack, loc, sx:e.clientX, sy:e.clientY, moved:false,
     orig: stack.map(c=>({x:c.x, y:c.y}))
@@ -2710,7 +2711,7 @@ window.addEventListener("pointercancel", ()=>{
 });
 
 /* ================= hint ================= */
-// Every single move worth recommending, best first. Hint steps through these.
+// Every single move worth recommending, best first. Hint shows them all in turn.
 function findHints(){
   const hints = [];
   const add = (src,dst)=>hints.push({src,dst});
@@ -2964,6 +2965,7 @@ function slotXY(dst){
   const t = topOf(pile);
   return [t.x, t.y + G.ch*0.34];
 }
+const HINT_MS = 1250;          // one preview, from lift to gone
 let ghostTimers = [];
 // Take down whatever Hint is showing: ghosts, the stock glow, and its message.
 function clearHints(){
@@ -2992,11 +2994,11 @@ function ghostMove(h){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     ghosts.forEach((g,i)=>{ g.style.transform = `translate3d(${dx}px,${dy + i*off}px,0)` });
   }));
-  ghostTimers.push(setTimeout(()=> ghosts.forEach(g=>g.classList.add("fade")), 1000));
+  ghostTimers.push(setTimeout(()=> ghosts.forEach(g=>g.classList.add("fade")), HINT_MS-250));
   ghostTimers.push(setTimeout(()=>{
     ghosts.forEach(g=>g.remove());
     sourceEl?.classList.remove("move-source-hint");
-  }, 1250));
+  }, HINT_MS));
 }
 let toastTimer = null, hintToast = false;
 let overlayMode = "win";
@@ -3012,25 +3014,20 @@ function toast(msg, fromHint=false){
   hintToast = fromHint;
   toastTimer = setTimeout(hideToast, 1800);
 }
-// Each tap shows the next recommendation right away, cutting off the preview
-// before it, and wraps round after the last. Any change to the table restarts
-// from the best move.
-let hintCycle = {table:"", index:0};
-function nextHint(hints){
-  const table = JSON.stringify(serialize());
-  const index = hintCycle.table===table ? (hintCycle.index+1)%hints.length : 0;
-  hintCycle = {table, index};
-  return index;
+// One press plays every recommendation in turn, best first. Play never waits for
+// it: picking up a card, changing the table, or opening a sheet ends the run.
+function showHints(hints, index=0){
+  ghostMove(hints[index]);
+  if(hints.length>1) toast(Copy.hintPosition(index+1,hints.length),true);
+  if(index+1<hints.length) ghostTimers.push(setTimeout(()=>showHints(hints,index+1), HINT_MS));
 }
 function hint(){
-  if(autoRunning || won) return;
+  if(autoRunning || won || drag) return;
   hintUsed = true;
   saveGame();
   const hints = findHints();
   if(hints.length){
-    const index = nextHint(hints);
-    ghostMove(hints[index]);
-    if(hints.length>1) toast(Copy.hintPosition(index+1,hints.length),true);
+    showHints(hints);
     return;
   }
   const helps = stockPlayable();
@@ -3854,6 +3851,7 @@ $("btnHint").onclick = hint;
    to provide non-visual card play. */
 const dialogOrigins = new WeakMap();
 function showDialogSurface(dialog,className,firstFocus,origin=document.activeElement){
+  clearHints();
   if(origin instanceof HTMLElement && origin!==document.body) dialogOrigins.set(dialog,origin);
   dialog.classList.add(className);
   dialog.setAttribute("aria-hidden","false");
