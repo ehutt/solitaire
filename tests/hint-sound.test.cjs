@@ -684,17 +684,6 @@ test("hint lists every useful move, best first, without repeating itself", () =>
   );
 });
 
-test("tapping hint again steps on, wraps, and restarts when the table changes", () => {
-  let table = { t: 1 };
-  const context = vm.createContext({ serialize: () => table });
-  vm.runInContext(`let hintCycle = {table:"", index:0}; ${functionSource("nextHint")}`, context);
-  const tap = () => context.nextHint([{}, {}, {}]);
-
-  assert.deepEqual([tap(), tap(), tap(), tap(), tap()], [0, 1, 2, 0, 1]);
-  table = { t: 2 };
-  assert.equal(tap(), 0);
-});
-
 test("the end-game overlay can restart the same deal", () => {
   assert.match(html, /id="btnReplayDeal"/);
   assert.match(script, /\$\("btnReplayDeal"\)\.onclick[\s\S]{0,200}newGame\(initialDeal\)/);

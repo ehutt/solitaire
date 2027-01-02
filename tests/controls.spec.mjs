@@ -653,29 +653,72 @@ test("hint and auto-move rescue a column using a foundation card", async ({ page
   await expect(page.locator(".card.ghost")).toHaveAttribute("data-id", "30");
 });
 
-test("tapping hint steps through the moves without waiting, and playing clears it", async ({ page }) => {
-  await boot(page);
-  await setTable(page, {
-    foundations: [0, 0, 0, 0],
-    tableau: [[[13, 3, false], [7, 1]], [[8, 0]], [[8, 3]], [[12, 3, false], [10, 1]], [[11, 0]]],
+test.describe("one press of hint", () => {
+  test.beforeEach(async ({ page }) => {
+    await boot(page);
+    await setTable(page, {
+      foundations: [0, 0, 0, 0],
+      tableau: [[[13, 3, false], [7, 1]], [[8, 0]], [[8, 3]], [[12, 3, false], [10, 1]], [[11, 0]]],
+    });
+    // Note each preview and label as it appears, so a slow machine cannot miss one.
+    await page.evaluate(() => {
+      window.shown_ = []; window.labels_ = [];
+      const say = toast;
+      toast = (msg, fromHint) => { say(msg, fromHint); labels_.push(msg); };
+      const show = ghostMove;
+      ghostMove = (h) => { show(h); shown_.push([h.src[0].id, h.dst, board.querySelectorAll(".ghost").length]); };
+    });
+  });
+  const shown = (page) => page.evaluate(() => shown_);
+  const expectCleared = async (page) => {
+    await expect(page.locator(".card.ghost")).toHaveCount(0, { timeout: 200 });
+    await expect(page.locator(".move-source-hint")).toHaveCount(0);
+    await expect(page.locator("#toast")).not.toHaveClass(/show/);
+    const before = (await shown(page)).length;
+    await page.waitForTimeout(1500);
+    expect((await shown(page)).length).toBe(before);
+  };
+
+  test("plays every available move in turn, one at a time, then stops", async ({ page }) => {
+    await page.click("#btnHint");
+    await page.waitForFunction(() => shown_.length === 3);
+    await expect(page.locator(".card.ghost")).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    expect(await shown(page)).toEqual([[19, "t1", 1], [19, "t2", 1], [22, "t4", 1]]);
+    expect(await page.evaluate(() => labels_)).toEqual(["Move 1 of 3", "Move 2 of 3", "Move 3 of 3"]);
   });
 
-  const shown = async () => [
-    await page.locator("#toast").textContent(),
-    await page.locator(".card.ghost").evaluateAll((all) => all.map((g) => g.dataset.id)),
-  ];
-  const seen = [];
-  for (let i = 0; i < 4; i++) {
+  test("gives way the moment a card is played", async ({ page }) => {
     await page.click("#btnHint");
-    seen.push(await shown());
-  }
-  expect(seen).toEqual([
-    ["Move 1 of 3", ["19"]], ["Move 2 of 3", ["19"]], ["Move 3 of 3", ["22"]], ["Move 1 of 3", ["19"]],
-  ]);
+    await page.locator('.card[data-id="22"]:not(.ghost)').click();
+    expect(await page.evaluate(() => P.t[4].map((c) => c.id))).toEqual([10, 22]);
+    await expectCleared(page);
+  });
 
-  await page.locator('.card[data-id="22"]:not(.ghost)').click();
-  await expect(page.locator(".card.ghost")).toHaveCount(0);
-  await expect(page.locator(".move-source-hint")).toHaveCount(0);
+  test("gives way the moment a card is picked up", async ({ page }) => {
+    await page.click("#btnHint");
+    await page.locator('.card[data-id="22"]:not(.ghost)').hover();
+    await page.mouse.down();
+    await page.keyboard.press("h");        // nor can one start while it is held
+    await expectCleared(page);
+    await page.mouse.up();
+  });
+
+  test("gives way to settings", async ({ page }) => {
+    await page.click("#btnHint");
+    await page.click("#btnMenu");
+    await expectCleared(page);
+  });
+
+  test("starts again from the best move on a second press", async ({ page }) => {
+    await page.click("#btnHint");
+    await page.waitForFunction(() => shown_.length >= 2);
+    const again = await page.evaluate(() => {
+      document.getElementById("btnHint").click();
+      return [labels_.at(-1), shown_.at(-1)];
+    });
+    expect(again).toEqual(["Move 1 of 3", [19, "t1", 1]]);
+  });
 });
 
 test("a card taken off a foundation stays down through undo and a relaunch", async ({ page }) => {
