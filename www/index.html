@@ -3022,7 +3022,7 @@ function showHints(hints, index=0){
   if(index+1<hints.length) ghostTimers.push(setTimeout(()=>showHints(hints,index+1), HINT_MS));
 }
 function hint(){
-  if(autoRunning || won) return;
+  if(autoRunning || won || drag) return;
   hintUsed = true;
   saveGame();
   const hints = findHints();

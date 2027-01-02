@@ -660,9 +660,11 @@ test.describe("one press of hint", () => {
       foundations: [0, 0, 0, 0],
       tableau: [[[13, 3, false], [7, 1]], [[8, 0]], [[8, 3]], [[12, 3, false], [10, 1]], [[11, 0]]],
     });
-    // Note each preview as it appears, so a slow machine cannot miss one.
+    // Note each preview and label as it appears, so a slow machine cannot miss one.
     await page.evaluate(() => {
-      window.shown_ = [];
+      window.shown_ = []; window.labels_ = [];
+      const say = toast;
+      toast = (msg, fromHint) => { say(msg, fromHint); labels_.push(msg); };
       const show = ghostMove;
       ghostMove = (h) => { show(h); shown_.push([h.src[0].id, h.dst, board.querySelectorAll(".ghost").length]); };
     });
@@ -679,11 +681,11 @@ test.describe("one press of hint", () => {
 
   test("plays every available move in turn, one at a time, then stops", async ({ page }) => {
     await page.click("#btnHint");
-    for (const label of ["Move 1 of 3", "Move 2 of 3", "Move 3 of 3"])
-      await expect(page.locator("#toast")).toHaveText(label);
+    await page.waitForFunction(() => shown_.length === 3);
     await expect(page.locator(".card.ghost")).toHaveCount(0);
     await page.waitForTimeout(1500);
     expect(await shown(page)).toEqual([[19, "t1", 1], [19, "t2", 1], [22, "t4", 1]]);
+    expect(await page.evaluate(() => labels_)).toEqual(["Move 1 of 3", "Move 2 of 3", "Move 3 of 3"]);
   });
 
   test("gives way the moment a card is played", async ({ page }) => {
@@ -697,6 +699,7 @@ test.describe("one press of hint", () => {
     await page.click("#btnHint");
     await page.locator('.card[data-id="22"]:not(.ghost)').hover();
     await page.mouse.down();
+    await page.keyboard.press("h");        // nor can one start while it is held
     await expectCleared(page);
     await page.mouse.up();
   });
@@ -709,10 +712,12 @@ test.describe("one press of hint", () => {
 
   test("starts again from the best move on a second press", async ({ page }) => {
     await page.click("#btnHint");
-    await expect(page.locator("#toast")).toHaveText("Move 2 of 3");
-    await page.click("#btnHint");
-    await expect(page.locator("#toast")).toHaveText("Move 1 of 3");
-    await expect(page.locator(".card.ghost")).toHaveCount(1);
+    await page.waitForFunction(() => shown_.length >= 2);
+    const again = await page.evaluate(() => {
+      document.getElementById("btnHint").click();
+      return [labels_.at(-1), shown_.at(-1)];
+    });
+    expect(again).toEqual(["Move 1 of 3", [19, "t1", 1]]);
   });
 });
 
