@@ -2587,6 +2587,8 @@ function smartMove(card){
   // only the top card of the waste / a foundation is movable by tap
   if(loc.k==="waste" && card!==topOf(P.waste)) return;
   if(loc.k==="f" && card!==topOf(loc.arr)) return;
+  // An ace is no use on the table, since nothing can be built on it there.
+  if(loc.k==="f" && card.rank===1){ shake([card]); return }
   const stack = loc.k==="t" ? loc.arr.slice(loc.i) : [card];
   // send up to a foundation — but never from a foundation to itself
   if(loc.k!=="f" && stack.length===1 && canFound(card)){ moveStack(stack,"f",card.suit); return }
@@ -2612,16 +2614,18 @@ function shake(stack){
 
 /* ================= drag & tap ================= */
 let drag = null;
-// The stock's place on the table always means the stock. Going by what is under
-// the finger instead would give a quick tap to the last card still gliding away.
-function onStockSlot(e){
-  const box = board.getBoundingClientRect(), [x,y] = G.slotPos.stock;
+// Whether a press landed within a slot, whatever card is passing over it.
+function onSlot(e, slot){
+  const box = board.getBoundingClientRect(), [x,y] = G.slotPos[slot];
   const dx = e.clientX-box.left-x, dy = e.clientY-box.top-y;
   return dx>=0 && dx<=G.cw && dy>=0 && dy<=G.ch;
 }
 board.addEventListener("pointerdown", e=>{
   if(won || $("overlay").classList.contains("show")) return;
-  if(onStockSlot(e)){
+  // The stock's place on the table always means the stock. Going by what is
+  // under the finger instead would give a quick tap to the last card still
+  // gliding away.
+  if(onSlot(e,"stock")){
     if(P.stock.length) drag = {tapOnly:true, sx:e.clientX, sy:e.clientY};
     else draw();
     return;
@@ -2632,6 +2636,8 @@ board.addEventListener("pointerdown", e=>{
   const loc = locate(card);
   if(!loc) return;
   if(loc.k==="stock") return;            // gliding back; not at the slot yet
+  // Likewise on its way up: a second tap meant for the table would bring it back.
+  if(loc.k==="f" && !onSlot(e,"f"+loc.f)) return;
   if(!card.faceUp) return;
   turnOver(card);                        // picked up before its deal had turned it
   let stack;
